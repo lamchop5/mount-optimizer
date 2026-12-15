@@ -1,0 +1,92 @@
+export type ComponentRarityKey = 'red' | 'yellowPlus' | 'yellow' | 'purplePlus' | 'purple';
+
+export type ComponentInventoryMap = Record<string, Record<ComponentRarityKey, number>>;
+
+export interface RarityDef {
+  key: ComponentRarityKey;
+  label: string;
+  tierName: string;
+  textClass: string;
+}
+
+export const COMPONENT_RARITIES: RarityDef[] = [
+  { key: 'red', label: 'Red', tierName: 'Legend', textClass: 'text-rose-400 dark:text-rose-400' },
+  { key: 'yellowPlus', label: 'Yellow+', tierName: 'Epic+', textClass: 'text-amber-300 dark:text-amber-300' },
+  { key: 'yellow', label: 'Yellow', tierName: 'Epic', textClass: 'text-amber-400 dark:text-amber-400' },
+  { key: 'purplePlus', label: 'Purple+', tierName: 'Excellent+', textClass: 'text-violet-300 dark:text-violet-300' },
+  { key: 'purple', label: 'Purple', tierName: 'Excellent', textClass: 'text-violet-400 dark:text-violet-400' },
+];
+
+export interface PoolDef {
+  key: string;
+  label: string;
+  /** Stat % per component for [red, yellowPlus, yellow, purplePlus, purple] */
+  values: [number, number, number, number, number];
+}
+
+export const MOUNT_DAMAGE_POOLS: PoolDef[] = [
+  { key: 'critDamage', label: 'Crit Damage', values: [33, 28, 22, 18, 15] },
+  { key: 'skillDamage', label: 'Skill Damage', values: [42, 35, 27, 23, 19] },
+  { key: 'shieldDamage', label: 'Shield Damage', values: [21, 18, 14, 11, 9] },
+  { key: 'laceration', label: 'Laceration', values: [8, 7, 6, 5, 4] },
+  { key: 'damageBoss', label: 'Damage to Bosses', values: [5, 4, 3.5, 3, 2.5] },
+  { key: 'chilled', label: 'Chilled', values: [42, 35, 27, 23, 19] },
+  { key: 'poisoned', label: 'Poisoned', values: [42, 35, 27, 23, 19] },
+  { key: 'weakened', label: 'Weakened', values: [42, 35, 27, 23, 19] },
+];
+
+export const MOUNT_BOARD_SLOTS: Record<string, number> = {
+  'Electric Scooter': 14,
+  'Tech Hoverboard': 18,
+  Doomsteed: 24,
+  'Netherflame Stalker': 24,
+  'Ruinous Warskitter': 24,
+};
+
+export const UNIVERSAL_MODULE_SLOTS = 24;
+
+export const MOUNT_SYNC_RATES: Record<string, number[]> = {
+  Legend: [0.6, 0.65, 0.75, 0.92, 1.12, 1.32, 1.52, 1.75, 2.0],
+  Excellent: [0.45, 0.48, 0.52, 0.57, 0.62, 0.69, 0.75, 0.82, 1.0],
+  Better: [0.3, 0.32, 0.35, 0.4, 0.45, 0.52, 0.6, 0.7, 0.8],
+};
+
+export const MOUNT_LIMIT_BOOST_RATES = [0, 3, 7, 12, 17, 23, 29, 36, 44, 52, 61];
+
+export const INVENTORY_STORAGE_KEY = 'sio_mount_component_inventory_v1';
+
+export function createEmptyInventory(): ComponentInventoryMap {
+  const initial: ComponentInventoryMap = {};
+  for (const pool of MOUNT_DAMAGE_POOLS) {
+    initial[pool.key] = {
+      red: 0,
+      yellowPlus: 0,
+      yellow: 0,
+      purplePlus: 0,
+      purple: 0,
+    };
+  }
+  return initial;
+}
+
+export function loadSavedInventory(): ComponentInventoryMap {
+  const base = createEmptyInventory();
+  try {
+    const raw = localStorage.getItem(INVENTORY_STORAGE_KEY);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw) as Record<string, Partial<Record<ComponentRarityKey, unknown>>>;
+    for (const pool of MOUNT_DAMAGE_POOLS) {
+      const savedPool = parsed?.[pool.key];
+      if (!savedPool || typeof savedPool !== 'object') continue;
+      for (const r of COMPONENT_RARITIES) {
+        const num = Number(savedPool[r.key]);
+        if (Number.isFinite(num) && num >= 0) {
+          base[pool.key][r.key] = Math.floor(num);
+        }
+      }
+    }
+  } catch {
+    return base;
+  }
+  return base;
+}

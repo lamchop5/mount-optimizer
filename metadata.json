@@ -1,0 +1,8 @@
+{
+  "name": "Remix SIO Mount Scraper - Client Side",
+  "description": "Client-side Survivor.io profile damage pool analyzer and mount board optimizer for https://sio-tools.exp0.dev/.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

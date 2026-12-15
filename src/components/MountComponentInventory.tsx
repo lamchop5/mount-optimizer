@@ -1,0 +1,326 @@
+import { useMemo } from 'react';
+import { Download, Minus, Plus, RotateCcw } from 'lucide-react';
+import {
+  COMPONENT_RARITIES,
+  MOUNT_DAMAGE_POOLS,
+  createEmptyInventory,
+  type ComponentInventoryMap,
+  type ComponentRarityKey,
+} from '../data/mountComponents';
+
+interface MountComponentInventoryProps {
+  inventory: ComponentInventoryMap;
+  onChange: (next: ComponentInventoryMap) => void;
+}
+
+export function MountComponentInventory({ inventory, onChange }: MountComponentInventoryProps) {
+  function handleCountChange(poolKey: string, rarityKey: ComponentRarityKey, rawValue: string) {
+    const cleaned = rawValue.replace(/[^0-9]/g, '');
+    const nextVal = cleaned === '' ? 0 : Math.min(999, parseInt(cleaned, 10));
+    onChange({
+      ...inventory,
+      [poolKey]: {
+        ...inventory[poolKey],
+        [rarityKey]: Number.isNaN(nextVal) ? 0 : nextVal,
+      },
+    });
+  }
+
+  function handleStep(poolKey: string, rarityKey: ComponentRarityKey, delta: number) {
+    const current = inventory[poolKey]?.[rarityKey] ?? 0;
+    const nextVal = Math.max(0, Math.min(999, current + delta));
+    onChange({
+      ...inventory,
+      [poolKey]: {
+        ...inventory[poolKey],
+        [rarityKey]: nextVal,
+      },
+    });
+  }
+
+  function handleReset() {
+    onChange(createEmptyInventory());
+  }
+
+  const summary = useMemo(() => {
+    const byRarity: Record<ComponentRarityKey, number> = {
+      red: 0,
+      yellowPlus: 0,
+      yellow: 0,
+      purplePlus: 0,
+      purple: 0,
+    };
+    let grandUnits = 0;
+
+    const rows = MOUNT_DAMAGE_POOLS.map((pool) => {
+      const counts = inventory[pool.key] ?? {
+        red: 0,
+        yellowPlus: 0,
+        yellow: 0,
+        purplePlus: 0,
+        purple: 0,
+      };
+      let rowUnits = 0;
+
+      COMPONENT_RARITIES.forEach((r) => {
+        const count = counts[r.key] ?? 0;
+        byRarity[r.key] += count;
+        rowUnits += count;
+      });
+
+      grandUnits += rowUnits;
+
+      return {
+        pool,
+        counts,
+        rowUnits,
+      };
+    });
+
+    return {
+      rows,
+      byRarity,
+      grandUnits,
+    };
+  }, [inventory]);
+
+  function handleExportCsv() {
+    const headers = [
+      'Damage Pool',
+      'Red (Count)',
+      'Yellow+ (Count)',
+      'Yellow (Count)',
+      'Purple+ (Count)',
+      'Purple (Count)',
+      'Total Components',
+    ];
+    const lines = [headers.join(',')];
+    for (const row of summary.rows) {
+      lines.push(
+        [
+          `"${row.pool.label}"`,
+          row.counts.red,
+          row.counts.yellowPlus,
+          row.counts.yellow,
+          row.counts.purplePlus,
+          row.counts.purple,
+          row.rowUnits,
+        ].join(',')
+      );
+    }
+    lines.push(
+      [
+        '"Total"',
+        summary.byRarity.red,
+        summary.byRarity.yellowPlus,
+        summary.byRarity.yellow,
+        summary.byRarity.purplePlus,
+        summary.byRarity.purple,
+        summary.grandUnits,
+      ].join(',')
+    );
+
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'mount_component_inventory.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <section id="component-inventory" className="pt-12 border-t border-slate-200 dark:border-slate-800 space-y-5">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div>
+          <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+            Mount Component Inventory
+          </h2>
+          <p className="mt-1.5 text-base text-slate-600 dark:text-slate-400 max-w-3xl leading-relaxed">
+            Enter how many Red, Yellow+, Yellow, Purple+, and Purple components you own for each
+            mount damage pool. Counts save automatically in your browser and feed directly into the
+            Mount Board Optimizer below.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={summary.grandUnits === 0}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
+          >
+            <Download className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+            Export Inventory CSV
+          </button>
+          <button
+            type="button"
+            onClick={handleReset}
+            disabled={summary.grandUnits === 0}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
+          >
+            <RotateCcw className="w-4 h-4 text-amber-500 dark:text-amber-400" />
+            Clear All
+          </button>
+        </div>
+      </div>
+
+      {/* Mobile View: Stacked Pool Cards with Touch Steppers */}
+      <div className="md:hidden space-y-4">
+        {summary.rows.map(({ pool, counts, rowUnits }) => (
+          <div
+            key={pool.key}
+            className="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm"
+          >
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 flex items-center justify-between gap-3">
+              <span className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                {pool.label}
+              </span>
+              <span className="text-sm font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                {rowUnits} {rowUnits === 1 ? 'unit' : 'units'}
+              </span>
+            </div>
+
+            <div className="divide-y divide-slate-200 dark:divide-slate-800/80">
+              {COMPONENT_RARITIES.map((r, idx) => {
+                const count = counts[r.key] ?? 0;
+                const unitPct = pool.values[idx];
+                return (
+                  <div
+                    key={r.key}
+                    className="px-4 py-2.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className={`text-sm font-semibold ${r.textClass}`}>{r.label}</div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                        {r.tierName} · ×{unitPct}%
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleStep(pool.key, r.key, -1)}
+                        disabled={count <= 0}
+                        aria-label={`Decrease ${pool.label} ${r.label} count`}
+                        className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+                      >
+                        <Minus className="w-4 h-4" />
+                      </button>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        value={count > 0 ? String(count) : ''}
+                        placeholder="0"
+                        aria-label={`${pool.label} ${r.label} count`}
+                        onChange={(e) => handleCountChange(pool.key, r.key, e.target.value)}
+                        className="w-14 h-9 px-2 text-center text-base font-mono tabular-nums bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 focus:bg-white dark:focus:bg-slate-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleStep(pool.key, r.key, 1)}
+                        disabled={count >= 999}
+                        aria-label={`Increase ${pool.label} ${r.label} count`}
+                        className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+
+        <div className="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2 shadow-sm">
+          <div className="flex items-center justify-between gap-2 text-base font-semibold">
+            <span className="text-slate-900 dark:text-slate-100">Total Components</span>
+            <span className="font-mono tabular-nums text-sky-600 dark:text-sky-400">
+              {summary.grandUnits}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+            {COMPONENT_RARITIES.map((r) => (
+              <span key={r.key}>
+                <span className={r.textClass}>{r.label}:</span> {summary.byRarity[r.key]}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Desktop View: Matrix Table */}
+      <div className="hidden md:block bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto shadow-sm">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-sm font-medium text-slate-500 dark:text-slate-400">
+              <th className="py-3 px-4 min-w-[175px]">Damage Pool</th>
+              {COMPONENT_RARITIES.map((r) => (
+                <th key={r.key} className="py-3 px-3 text-right whitespace-nowrap">
+                  <div className={`font-semibold ${r.textClass}`}>{r.label}</div>
+                  <div className="text-xs font-normal text-slate-400 dark:text-slate-500">{r.tierName}</div>
+                </th>
+              ))}
+              <th className="py-3 px-4 text-right whitespace-nowrap text-slate-700 dark:text-slate-300 font-semibold">Units</th>
+            </tr>
+          </thead>
+
+          <tbody className="divide-y divide-slate-200 dark:divide-slate-800/80 text-sm">
+            {summary.rows.map(({ pool, counts, rowUnits }) => (
+              <tr key={pool.key} className="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
+                <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-200 whitespace-nowrap">
+                  {pool.label}
+                </td>
+                {COMPONENT_RARITIES.map((r, idx) => {
+                  const count = counts[r.key] ?? 0;
+                  const unitPct = pool.values[idx];
+                  return (
+                    <td key={r.key} className="py-2.5 px-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          value={count > 0 ? String(count) : ''}
+                          placeholder="0"
+                          aria-label={`${pool.label} ${r.label} count`}
+                          onChange={(e) => handleCountChange(pool.key, r.key, e.target.value)}
+                          className="w-16 px-2 py-1 text-right text-sm font-mono tabular-nums bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 focus:bg-white dark:focus:bg-slate-900"
+                        />
+                        <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-slate-500 w-12 text-left">
+                          ×{unitPct}%
+                        </span>
+                      </div>
+                    </td>
+                  );
+                })}
+                <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-200">
+                  {rowUnits}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+
+          <tfoot>
+            <tr className="border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-sm font-semibold text-slate-900 dark:text-slate-200">
+              <td className="py-3 px-4 text-slate-700 dark:text-slate-300">Total Components</td>
+              {COMPONENT_RARITIES.map((r) => (
+                <td
+                  key={r.key}
+                  className="py-3 px-3 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300 pr-16"
+                >
+                  {summary.byRarity[r.key]}
+                </td>
+              ))}
+              <td className="py-3 px-4 text-right font-mono tabular-nums text-sky-600 dark:text-sky-400 font-bold">
+                {summary.grandUnits}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+  );
+}
