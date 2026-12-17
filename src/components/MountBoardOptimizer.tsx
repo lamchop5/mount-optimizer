@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Cpu, Download } from 'lucide-react';
+import { ArrowRight, ChevronRight, Cpu, Download } from 'lucide-react';
 import {
   COMPONENT_RARITIES,
   type ComponentInventoryMap,
@@ -45,6 +45,7 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
     purplePlus: true,
     purple: true,
   });
+  const [refiningOpen, setRefiningOpen] = useState(false);
   const [maxRefinementsInput, setMaxRefinementsInput] = useState('');
 
   const parsedMaxRefinements = useMemo<number | null>(() => {
@@ -63,13 +64,13 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
   }, [analysis, inventory, includeDisabledMounts]);
 
   const refinedResult = useMemo(() => {
-    if (!analysis) return null;
+    if (!analysis || !refiningOpen) return null;
     return optimizeMountBoardsWithRefining(analysis, inventory, {
       includeDisabledMounts,
       refinableRarities,
       maxRefinements: parsedMaxRefinements,
     });
-  }, [analysis, inventory, includeDisabledMounts, refinableRarities, parsedMaxRefinements]);
+  }, [analysis, inventory, includeDisabledMounts, refinableRarities, parsedMaxRefinements, refiningOpen]);
 
   function handleExportCsv() {
     if (!result) return;
@@ -512,19 +513,32 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
             </div>
           </div>
           {/* Refining Sub-section */}
-          {refinedResult && (
-            <div id="board-optimizer-refining" className="pt-8 border-t border-slate-200 dark:border-slate-800 space-y-6">
-              <div>
-                <h3 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+          <div id="board-optimizer-refining" className="pt-8 border-t border-slate-200 dark:border-slate-800 space-y-6">
+            <div>
+              <button
+                type="button"
+                onClick={() => setRefiningOpen((prev) => !prev)}
+                aria-expanded={refiningOpen}
+                className="group inline-flex items-center gap-2 text-left cursor-pointer select-none"
+              >
+                <ChevronRight
+                  className={`w-5 h-5 text-slate-500 dark:text-slate-400 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-transform duration-150 shrink-0 ${
+                    refiningOpen ? 'rotate-90' : ''
+                  }`}
+                />
+                <h3 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
                   Refining
                 </h3>
-                <p className="mt-1.5 text-sm sm:text-base text-slate-600 dark:text-slate-400 max-w-3xl leading-relaxed">
-                  Optimal board allocation if you refine components in your existing inventory to the
-                  best damage pools while keeping each component&apos;s rarity.
-                </p>
-              </div>
+              </button>
+              <p className="mt-1.5 text-sm sm:text-base text-slate-600 dark:text-slate-400 max-w-3xl leading-relaxed">
+                Optimal board allocation if you refine components in your existing inventory to the
+                best damage pools while keeping each component&apos;s rarity.
+              </p>
+            </div>
 
-              {/* Refining Controls */}
+            {refiningOpen && refinedResult && (
+              <>
+                {/* Refining Controls */}
               <div className="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-sm">
                 <div className="space-y-2">
                   <div className="flex items-center gap-3">
@@ -950,8 +964,9 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
                   )}
                 </div>
               </div>
-            </div>
-          )}
+              </>
+            )}
+          </div>
         </div>
       )}
     </section>

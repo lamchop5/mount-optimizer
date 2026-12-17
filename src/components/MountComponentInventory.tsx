@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { AlertTriangle, Download, Minus, Plus, RotateCcw, Upload } from 'lucide-react';
+import { AlertTriangle, ChevronRight, Download, Minus, Plus, RotateCcw, Upload } from 'lucide-react';
 import {
   COMPONENT_RARITIES,
   MOUNT_DAMAGE_POOLS,
@@ -17,6 +17,16 @@ interface MountComponentInventoryProps {
 export function MountComponentInventory({ inventory, onChange }: MountComponentInventoryProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [isOpen, setIsOpen] = useState<boolean>(() => {
+    for (const pool of MOUNT_DAMAGE_POOLS) {
+      const counts = inventory[pool.key];
+      if (!counts) continue;
+      for (const r of COMPONENT_RARITIES) {
+        if ((counts[r.key] ?? 0) > 0) return false;
+      }
+    }
+    return true;
+  });
   function handleCountChange(poolKey: string, rarityKey: ComponentRarityKey, rawValue: string) {
     const cleaned = rawValue.replace(/[^0-9]/g, '');
     const nextVal = cleaned === '' ? 0 : Math.min(999, parseInt(cleaned, 10));
@@ -129,14 +139,45 @@ export function MountComponentInventory({ inventory, onChange }: MountComponentI
     <section id="component-inventory" className="pt-12 border-t border-slate-200 dark:border-slate-800 space-y-5">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
-            Mount Component Inventory
-          </h2>
+          <button
+            type="button"
+            onClick={() => setIsOpen((prev) => !prev)}
+            aria-expanded={isOpen}
+            className="group inline-flex items-center gap-2.5 text-left cursor-pointer select-none"
+          >
+            <ChevronRight
+              className={`w-6 h-6 text-slate-500 dark:text-slate-400 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-transform duration-150 shrink-0 ${
+                isOpen ? 'rotate-90' : ''
+              }`}
+            />
+            <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
+              Mount Component Inventory
+            </h2>
+          </button>
           <p className="mt-1.5 text-base text-slate-600 dark:text-slate-400 max-w-3xl leading-relaxed">
             Enter how many Red, Yellow+, Yellow, Purple+, and Purple components you own for each
             mount damage pool. Counts save automatically in your browser and feed directly into the
             Mount Board Optimizer below.
           </p>
+          {!isOpen && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              <span className="font-semibold text-slate-700 dark:text-slate-200">
+                Total: <span className="text-sky-600 dark:text-sky-400">{summary.grandUnits}</span>
+              </span>
+              {COMPONENT_RARITIES.map((r) => (
+                <span key={r.key}>
+                  <span className={r.textClass}>{r.label}:</span> {summary.byRarity[r.key]}
+                </span>
+              ))}
+              <button
+                type="button"
+                onClick={() => setIsOpen(true)}
+                className="font-sans font-medium text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 underline underline-offset-2 cursor-pointer"
+              >
+                Show table
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -184,7 +225,9 @@ export function MountComponentInventory({ inventory, onChange }: MountComponentI
         </div>
       )}
 
-      {/* Mobile View: Stacked Pool Cards with Touch Steppers */}
+      {isOpen && (
+        <>
+          {/* Mobile View: Stacked Pool Cards with Touch Steppers */}
       <div className="md:hidden space-y-4">
         {summary.rows.map(({ pool, counts, rowUnits }) => (
           <div
@@ -340,6 +383,8 @@ export function MountComponentInventory({ inventory, onChange }: MountComponentI
           </tfoot>
         </table>
       </div>
+        </>
+      )}
     </section>
   );
 }
