@@ -844,6 +844,22 @@ export function optimizeMountBoards(
     };
   });
 
+  const boardOrder = [
+    'Electric Scooter',
+    'Tech Hoverboard',
+    'Doomsteed',
+    'Netherflame Stalker',
+    'Ruinous Warskitter',
+    'Universal Module',
+  ];
+  boards.sort((a, b) => {
+    const ia = boardOrder.indexOf(a.name);
+    const ib = boardOrder.indexOf(b.name);
+    const ra = ia === -1 ? boardOrder.length : ia;
+    const rb = ib === -1 ? boardOrder.length : ib;
+    return ra - rb;
+  });
+
   const projectedValues: Record<string, number> = {};
   const projectedPools: ProjectedDamagePoolRow[] = analysis.damage_pools.map((row) => {
     const base = baseVals[row.key] ?? 0;
