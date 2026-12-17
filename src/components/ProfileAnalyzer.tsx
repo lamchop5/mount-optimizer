@@ -221,10 +221,10 @@ export function ProfileAnalyzer({
               <li>set all your mount pools to 0</li>
               <li>optimize equipment, tech, etc</li>
               <li>share profile to use with this tool</li>
-              <li>enter the mount pool totals into the mounts on siotools</li>
+              <li>enter the mount pool totals from this tool into the mounts on siotools</li>
               <li>batch optimize equipment, tech, etc</li>
               <li>share profile to use with this tool</li>
-              <li>update new mount pool totals into the mounts on siotools</li>
+              <li>update new mount pool totals from this tool into the mounts on siotools</li>
               <li>batch optimize equipment, tech, etc (this should converge the loadout)</li>
             </ul>
           )}
