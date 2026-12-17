@@ -69,24 +69,51 @@ export function createEmptyInventory(): ComponentInventoryMap {
   return initial;
 }
 
+export function parseInventoryJson(raw: unknown): ComponentInventoryMap {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Invalid inventory JSON: expected an object.');
+  }
+
+  const candidate =
+    'inventory' in raw &&
+    raw.inventory &&
+    typeof raw.inventory === 'object' &&
+    !Array.isArray(raw.inventory)
+      ? (raw.inventory as Record<string, unknown>)
+      : (raw as Record<string, unknown>);
+
+  const base = createEmptyInventory();
+  let matchedPool = false;
+
+  for (const pool of MOUNT_DAMAGE_POOLS) {
+    const savedPool = candidate[pool.key];
+    if (!savedPool || typeof savedPool !== 'object' || Array.isArray(savedPool)) continue;
+    matchedPool = true;
+    const poolRecord = savedPool as Partial<Record<ComponentRarityKey, unknown>>;
+    for (const r of COMPONENT_RARITIES) {
+      const num = Number(poolRecord[r.key]);
+      if (Number.isFinite(num) && num >= 0) {
+        base[pool.key][r.key] = Math.min(999, Math.floor(num));
+      }
+    }
+  }
+
+  if (!matchedPool) {
+    throw new Error(
+      'Invalid inventory JSON: no recognized damage pool keys (e.g. critDamage, skillDamage) found.'
+    );
+  }
+
+  return base;
+}
+
 export function loadSavedInventory(): ComponentInventoryMap {
   const base = createEmptyInventory();
   try {
     const raw = localStorage.getItem(INVENTORY_STORAGE_KEY);
     if (!raw) return base;
-    const parsed = JSON.parse(raw) as Record<string, Partial<Record<ComponentRarityKey, unknown>>>;
-    for (const pool of MOUNT_DAMAGE_POOLS) {
-      const savedPool = parsed?.[pool.key];
-      if (!savedPool || typeof savedPool !== 'object') continue;
-      for (const r of COMPONENT_RARITIES) {
-        const num = Number(savedPool[r.key]);
-        if (Number.isFinite(num) && num >= 0) {
-          base[pool.key][r.key] = Math.floor(num);
-        }
-      }
-    }
+    return parseInventoryJson(JSON.parse(raw));
   } catch {
     return base;
   }
-  return base;
 }

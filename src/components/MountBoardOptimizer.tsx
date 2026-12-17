@@ -326,10 +326,7 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
                                 </span>
                               </div>
                               <span className="font-mono tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                                +{formatPct(pg.rawPct)}{' '}
-                                <span className="text-sky-600 dark:text-sky-400 text-xs">
-                                  (+{formatPct(pg.effectivePct)} eff)
-                                </span>
+                                +{formatPct(pg.rawPct)}
                               </span>
                             </li>
                           ))}

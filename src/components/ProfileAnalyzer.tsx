@@ -159,25 +159,6 @@ export function ProfileAnalyzer({
             </button>
           </div>
         </div>
-
-        {analysis && (
-          <div className="pt-1 text-sm text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-2">
-            <span>
-              Hero: <strong className="text-slate-800 dark:text-slate-200">{analysis.profile_meta.main_hero ?? '—'}</strong>
-            </span>
-            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-            <span>
-              Mode: <strong className="text-slate-800 dark:text-slate-200">{analysis.profile_meta.game_mode ?? '—'}</strong>
-            </span>
-            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-            <span>
-              Active Mount:{' '}
-              <strong className="text-slate-800 dark:text-slate-200">{analysis.profile_meta.active_mount ?? 'None'}</strong>
-            </span>
-            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-            <span className="font-mono text-slate-500 dark:text-slate-400">{analysis.resolved_via}</span>
-          </div>
-        )}
       </form>
 
       {error && (

@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
-import { Download, Minus, Plus, RotateCcw } from 'lucide-react';
+import { useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { AlertTriangle, Download, Minus, Plus, RotateCcw, Upload } from 'lucide-react';
 import {
   COMPONENT_RARITIES,
   MOUNT_DAMAGE_POOLS,
   createEmptyInventory,
+  parseInventoryJson,
   type ComponentInventoryMap,
   type ComponentRarityKey,
 } from '../data/mountComponents';
@@ -14,6 +15,8 @@ interface MountComponentInventoryProps {
 }
 
 export function MountComponentInventory({ inventory, onChange }: MountComponentInventoryProps) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
   function handleCountChange(poolKey: string, rarityKey: ComponentRarityKey, rawValue: string) {
     const cleaned = rawValue.replace(/[^0-9]/g, '');
     const nextVal = cleaned === '' ? 0 : Math.min(999, parseInt(cleaned, 10));
@@ -39,7 +42,26 @@ export function MountComponentInventory({ inventory, onChange }: MountComponentI
   }
 
   function handleReset() {
+    setImportError(null);
     onChange(createEmptyInventory());
+  }
+
+  async function handleImportFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as unknown;
+      const nextInventory = parseInventoryJson(parsed);
+      setImportError(null);
+      onChange(nextInventory);
+    } catch (err) {
+      setImportError(
+        err instanceof Error ? err.message : 'Unable to parse the selected inventory JSON file.'
+      );
+    }
   }
 
   const summary = useMemo(() => {
@@ -84,47 +106,21 @@ export function MountComponentInventory({ inventory, onChange }: MountComponentI
     };
   }, [inventory]);
 
-  function handleExportCsv() {
-    const headers = [
-      'Damage Pool',
-      'Red (Count)',
-      'Yellow+ (Count)',
-      'Yellow (Count)',
-      'Purple+ (Count)',
-      'Purple (Count)',
-      'Total Components',
-    ];
-    const lines = [headers.join(',')];
-    for (const row of summary.rows) {
-      lines.push(
-        [
-          `"${row.pool.label}"`,
-          row.counts.red,
-          row.counts.yellowPlus,
-          row.counts.yellow,
-          row.counts.purplePlus,
-          row.counts.purple,
-          row.rowUnits,
-        ].join(',')
-      );
-    }
-    lines.push(
-      [
-        '"Total"',
-        summary.byRarity.red,
-        summary.byRarity.yellowPlus,
-        summary.byRarity.yellow,
-        summary.byRarity.purplePlus,
-        summary.byRarity.purple,
-        summary.grandUnits,
-      ].join(',')
-    );
 
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+  function handleExportJson() {
+    const normalized = createEmptyInventory();
+    for (const pool of MOUNT_DAMAGE_POOLS) {
+      const counts = inventory[pool.key];
+      if (!counts) continue;
+      for (const r of COMPONENT_RARITIES) {
+        normalized[pool.key][r.key] = counts[r.key] ?? 0;
+      }
+    }
+    const blob = new Blob([JSON.stringify(normalized, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'mount_component_inventory.csv';
+    a.download = 'inventory.json';
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -144,14 +140,30 @@ export function MountComponentInventory({ inventory, onChange }: MountComponentI
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleImportFile}
+            className="hidden"
+            aria-label="Import inventory JSON file"
+          />
           <button
             type="button"
-            onClick={handleExportCsv}
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
+          >
+            <Upload className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+            Import Inventory
+          </button>
+          <button
+            type="button"
+            onClick={handleExportJson}
             disabled={summary.grandUnits === 0}
             className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
           >
             <Download className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-            Export Inventory CSV
+            Export Inventory JSON
           </button>
           <button
             type="button"
@@ -164,6 +176,13 @@ export function MountComponentInventory({ inventory, onChange }: MountComponentI
           </button>
         </div>
       </div>
+
+      {importError && (
+        <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-xl p-4 flex items-start gap-3 text-rose-900 dark:text-rose-200">
+          <AlertTriangle className="w-4 h-4 text-rose-700 dark:text-rose-400 shrink-0 mt-0.5" />
+          <div className="text-sm leading-relaxed">{importError}</div>
+        </div>
+      )}
 
       {/* Mobile View: Stacked Pool Cards with Touch Steppers */}
       <div className="md:hidden space-y-4">
