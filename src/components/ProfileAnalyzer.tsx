@@ -98,9 +98,7 @@ export function ProfileAnalyzer({
             Profile Damage Pool Analyzer
           </h1>
           <p className="mt-2 text-lg text-slate-600 dark:text-slate-400 max-w-3xl leading-relaxed">
-            Supply any <span className="font-mono text-base text-sky-600 dark:text-sky-400">sio-tools.exp0.dev</span> share profile URL to extract
-            the 10 Result damage pools, inspect each mount&apos;s <span className="font-medium text-slate-800 dark:text-slate-200">Stats (%)</span>, and
-            subtract entered mount pools from the Result totals.
+            Share a <span className="font-mono text-base text-sky-600 dark:text-sky-400">sio-tools.exp0.dev</span> profile URL to extract mount specific damage pools for the optimizer to use for component allocation analysis.
           </p>
         </div>
 
