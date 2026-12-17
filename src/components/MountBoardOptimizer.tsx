@@ -1,9 +1,21 @@
 import { useMemo, useState } from 'react';
 import { Cpu, Download } from 'lucide-react';
-import { COMPONENT_RARITIES, type ComponentInventoryMap } from '../data/mountComponents';
+import {
+  COMPONENT_RARITIES,
+  type ComponentInventoryMap,
+  type ComponentRarityKey,
+} from '../data/mountComponents';
 import type { ProfileAnalysis } from '../types';
 import { optimizeMountBoards } from '../utils/mountOptimizer';
 import { MountIcon } from './MountIcon';
+
+const RARITY_TEXT_CLASS: Record<ComponentRarityKey, string> = {
+  red: 'text-rose-600 dark:text-rose-400',
+  yellowPlus: 'text-amber-500 dark:text-amber-300',
+  yellow: 'text-amber-600 dark:text-amber-400',
+  purplePlus: 'text-violet-500 dark:text-violet-300',
+  purple: 'text-violet-600 dark:text-violet-400',
+};
 
 interface MountBoardOptimizerProps {
   analysis: ProfileAnalysis | null;
@@ -322,7 +334,16 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
                               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                                 <span className="font-medium text-slate-800 dark:text-slate-200">{pg.poolLabel}</span>
                                 <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                                  ({pg.byRarity.map((r) => `${r.count}× ${r.rarityLabel}`).join(', ')})
+                                  (
+                                  {pg.byRarity.map((r, idx) => (
+                                    <span key={r.rarityKey}>
+                                      {idx > 0 && ', '}
+                                      <span className={`font-semibold ${RARITY_TEXT_CLASS[r.rarityKey]}`}>
+                                        {r.count}× {r.rarityLabel}
+                                      </span>
+                                    </span>
+                                  ))}
+                                  )
                                 </span>
                               </div>
                               <span className="font-mono tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap">
