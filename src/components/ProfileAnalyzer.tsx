@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Download, Link2, Loader2 } from 'lucide-react';
+import { AlertTriangle, ChevronRight, Download, Link2, Loader2 } from 'lucide-react';
 import { MountIcon } from './MountIcon';
 import type { ProfileAnalysis } from '../types';
 import {
@@ -29,6 +29,8 @@ export function ProfileAnalyzer({
   const [urlInput, setUrlInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [inventoryGuideOpen, setInventoryGuideOpen] = useState(false);
+  const [workflowOpen, setWorkflowOpen] = useState(false);
 
   async function runAnalyze(targetUrl: string) {
     const trimmed = targetUrl.trim();
@@ -168,6 +170,64 @@ export function ProfileAnalyzer({
             referrerPolicy="no-referrer"
             className="h-11 w-auto max-w-full rounded-lg border border-slate-200 dark:border-slate-700/80 shadow-sm object-contain self-start sm:self-auto"
           />
+        </div>
+
+        <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+          <button
+            type="button"
+            onClick={() => setInventoryGuideOpen((prev) => !prev)}
+            aria-expanded={inventoryGuideOpen}
+            className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer select-none"
+          >
+            <ChevronRight
+              className={`w-3.5 h-3.5 transition-transform duration-150 ${inventoryGuideOpen ? 'rotate-90' : ''}`}
+            />
+            <span>Inputting your component inventory</span>
+          </button>
+          {inventoryGuideOpen && (
+            <ul className="mt-2 list-disc pl-5 space-y-1">
+              <li>save your current boards in game to a slot</li>
+              <li>empty all boards of components</li>
+              <li>filter your components by a type</li>
+              <li>
+                enter the number of red, y+, y, etc pieces into{' '}
+                <a
+                  href="#component-inventory"
+                  className="font-medium text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 underline underline-offset-2"
+                >
+                  Mount Component Inventory
+                </a>
+              </li>
+              <li>repeat for all mount pool types to complete your component inventory</li>
+            </ul>
+          )}
+        </div>
+
+        <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+          <button
+            type="button"
+            onClick={() => setWorkflowOpen((prev) => !prev)}
+            aria-expanded={workflowOpen}
+            className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer select-none"
+          >
+            <ChevronRight
+              className={`w-3.5 h-3.5 transition-transform duration-150 ${workflowOpen ? 'rotate-90' : ''}`}
+            />
+            <span>Recommended Phase3 steps</span>
+          </button>
+          {workflowOpen && (
+            <ul className="mt-2 list-disc pl-5 space-y-1">
+              <li>on siotools, select LME battle Phase as the scenario and enter in the debuffs + debuff pools</li>
+              <li>set all your mount pools to 0</li>
+              <li>optimize equipment, tech, etc</li>
+              <li>share profile to use with this tool</li>
+              <li>enter the mount pool totals into the mounts on siotools</li>
+              <li>batch optimize equipment, tech, etc</li>
+              <li>share profile to use with this tool</li>
+              <li>update new mount pool totals into the mounts on siotools</li>
+              <li>batch optimize equipment, tech, etc (this should converge the loadout)</li>
+            </ul>
+          )}
         </div>
       </form>
 
