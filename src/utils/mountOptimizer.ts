@@ -1126,11 +1126,12 @@ export function optimizeMountBoardsWithRefining(
     pIdx: number,
     usedMatrix: number[][],
     usedRarity: number[],
-    refinementsUsed: number
+    refinementsUsed: number,
+    mask: boolean[]
   ): number | null => {
     if (usedRarity[rIdx] >= totalByRarity[rIdx]) return null;
     if (usedMatrix[rIdx][pIdx] < ownedMatrix[rIdx][pIdx]) return 0;
-    if (!refinableMask[rIdx]) return null;
+    if (!mask[rIdx]) return null;
     if (maxRef !== null && refinementsUsed + 1 > maxRef) return null;
     return 1;
   };
@@ -1142,7 +1143,8 @@ export function optimizeMountBoardsWithRefining(
     pIn: number,
     usedMatrix: number[][],
     usedRarity: number[],
-    refinementsUsed: number
+    refinementsUsed: number,
+    mask: boolean[]
   ): number | null => {
     if (rOut === rIn && pOut === pIn) return 0;
     const dOut = usedMatrix[rOut][pOut] > ownedMatrix[rOut][pOut] ? -1 : 0;
@@ -1151,7 +1153,7 @@ export function optimizeMountBoardsWithRefining(
     const curUsedInPool = usedMatrix[rIn][pIn];
     let dIn = 0;
     if (curUsedInPool >= ownedMatrix[rIn][pIn]) {
-      if (!refinableMask[rIn]) return null;
+      if (!mask[rIn]) return null;
       dIn = 1;
     }
     const net = dOut + dIn;
@@ -1166,7 +1168,8 @@ export function optimizeMountBoardsWithRefining(
     usedRarity: number[],
     refinementsUsed: number,
     remSlotSyncs: number[],
-    curLog: number
+    curLog: number,
+    mask: boolean[]
   ): { avgGain: number; firstRIdx: number } => {
     const pool = MOUNT_DAMAGE_POOLS[pIdx];
     const threshold = getPoolThreshold(pool.key);
@@ -1188,7 +1191,7 @@ export function optimizeMountBoardsWithRefining(
       for (let c = 0; c < freeOwnedToUse; c++) {
         units.push({ rIdx, unitPct });
       }
-      if (refinableMask[rIdx] && budgetLeft > 0) {
+      if (mask[rIdx] && budgetLeft > 0) {
         const extraRefinable = Math.min(totalRem - freeOwnedToUse, budgetLeft);
         for (let c = 0; c < extraRefinable; c++) {
           units.push({ rIdx, unitPct });
@@ -1227,6 +1230,7 @@ export function optimizeMountBoardsWithRefining(
     usedSlots: number[],
     added: Record<string, number>,
     refinementsUsedRef: { val: number },
+    mask: boolean[],
     lookaheadForThresholds: boolean,
     forbiddenPoolIndices?: Set<number>
   ): void => {
@@ -1249,7 +1253,7 @@ export function optimizeMountBoardsWithRefining(
         if (usedRarity[rIdx] >= totalByRarity[rIdx]) continue;
         for (const pIdx of eligiblePoolIndices) {
           if (forbiddenPoolIndices && forbiddenPoolIndices.has(pIdx)) continue;
-          const dRef = addDeltaRef(rIdx, pIdx, usedMatrix, usedRarity, refinementsUsedRef.val);
+          const dRef = addDeltaRef(rIdx, pIdx, usedMatrix, usedRarity, refinementsUsedRef.val, mask);
           if (dRef === null) continue;
 
           const pool = MOUNT_DAMAGE_POOLS[pIdx];
@@ -1282,10 +1286,11 @@ export function optimizeMountBoardsWithRefining(
             usedRarity,
             refinementsUsedRef.val,
             remSlotSyncs,
-            curLog
+            curLog,
+            mask
           );
           if (avgGain > 1e-12 && firstRIdx !== -1) {
-            const dRef = addDeltaRef(firstRIdx, pIdx, usedMatrix, usedRarity, refinementsUsedRef.val);
+            const dRef = addDeltaRef(firstRIdx, pIdx, usedMatrix, usedRarity, refinementsUsedRef.val, mask);
             if (dRef !== null) {
               const metric = avgGain + MOUNT_DAMAGE_POOLS[pIdx].values[firstRIdx] * sync * 1e-9;
               if (metric > bestMetric) {
@@ -1309,7 +1314,11 @@ export function optimizeMountBoardsWithRefining(
     }
   };
 
-  const refineRefinedSolution = (alloc: number[][]) => {
+  const refineRefinedSolution = (
+    alloc: number[][],
+    mask: boolean[],
+    includeBudgetTrades = true
+  ) => {
     const usedMatrix: number[][] = Array.from({ length: R }, () => new Array<number>(P).fill(0));
     const usedRarity = new Array<number>(R).fill(0);
     const usedSlots = new Array<number>(boardMeta.length).fill(0);
@@ -1354,7 +1363,7 @@ export function optimizeMountBoardsWithRefining(
         for (let rIdx = 0; rIdx < R; rIdx++) {
           if (usedRarity[rIdx] >= totalByRarity[rIdx]) continue;
           for (const pIdx of eligiblePoolIndices) {
-            const dRef = addDeltaRef(rIdx, pIdx, usedMatrix, usedRarity, refinementsUsed);
+            const dRef = addDeltaRef(rIdx, pIdx, usedMatrix, usedRarity, refinementsUsed, mask);
             if (dRef === null) continue;
             const pool = MOUNT_DAMAGE_POOLS[pIdx];
             const delta = pool.values[rIdx] * sync;
@@ -1406,7 +1415,8 @@ export function optimizeMountBoardsWithRefining(
                   pIn,
                   usedMatrix,
                   usedRarity,
-                  refinementsUsed
+                  refinementsUsed,
+                  mask
                 );
                 if (netRef === null) continue;
 
@@ -1526,7 +1536,7 @@ export function optimizeMountBoardsWithRefining(
       }
 
       // 5. Trade one refinement budget when capped (revert 1 refined slot, refine 1 slot elsewhere)
-      if (maxRef !== null && maxRef > 0 && refinementsUsed >= maxRef) {
+      if (includeBudgetTrades && maxRef !== null && maxRef > 0 && refinementsUsed >= maxRef) {
         let traded = false;
         for (const b1 of activeIndices) {
           const s1 = boardMeta[b1].syncRate;
@@ -1589,7 +1599,8 @@ export function optimizeMountBoardsWithRefining(
                               p2In,
                               usedMatrix,
                               usedRarity,
-                              refinementsUsed
+                              refinementsUsed,
+                              mask
                             );
                             if (net2 === null) continue;
                             const pool2In = MOUNT_DAMAGE_POOLS[p2In];
@@ -1621,7 +1632,8 @@ export function optimizeMountBoardsWithRefining(
                       bestP2In,
                       usedMatrix,
                       usedRarity,
-                      refinementsUsed
+                      refinementsUsed,
+                      mask
                     )!;
                     alloc[bestB2][slotIdx(bestR2Out, bestP2Out)] -= 1;
                     alloc[bestB2][slotIdx(bestR2In, bestP2In)] += 1;
@@ -1671,270 +1683,317 @@ export function optimizeMountBoardsWithRefining(
   let bestScore = unrefinedResult.baselineScore.score;
 
   if (totalInventoryComponents > 0 && activeIndices.length > 0) {
-    const candidateStarts: number[][][] = [];
-
-    // Candidate 1 & 2: Greedy (direct + lookahead) respecting rarity toggles & max refinements
-    for (const lookahead of [false, true]) {
-      const alloc = boardMeta.map(() => new Array<number>(RP).fill(0));
-      const usedMatrix: number[][] = Array.from({ length: R }, () => new Array<number>(P).fill(0));
-      const usedRarity = new Array<number>(R).fill(0);
-      const usedSlots = new Array<number>(boardMeta.length).fill(0);
-      const added = createEmptyAdded();
-      const refRef = { val: 0 };
-      fillRefinedGreedily(alloc, usedMatrix, usedRarity, usedSlots, added, refRef, lookahead);
-      candidateStarts.push(alloc);
-    }
-
-    // Candidate 3: Unrefined optimal allocation (0 refinements — guarantees refinedScore >= unrefinedScore)
-    const buildUnrefinedSeed = () => {
-      const unrefinedBoardByName = new Map(unrefinedResult.boards.map((b) => [b.name, b]));
-      return boardMeta.map((bm) => {
-        const row = new Array<number>(RP).fill(0);
-        const ub = unrefinedBoardByName.get(bm.name);
-        if (ub) {
-          for (const pg of ub.poolGroups) {
-            const pIdx = MOUNT_DAMAGE_POOLS.findIndex((p) => p.key === pg.poolKey);
-            if (pIdx === -1) continue;
-            for (const rar of pg.byRarity) {
-              const rIdx = COMPONENT_RARITIES.findIndex((r) => r.key === rar.rarityKey);
-              if (rIdx !== -1) {
-                row[slotIdx(rIdx, pIdx)] += rar.count;
-              }
-            }
-          }
-        }
-        return row;
-      });
-    };
-
-    const unrefinedSeed = buildUnrefinedSeed();
-    candidateStarts.push(unrefinedSeed);
-
-    // Candidate 3b: Incremental greedy refinement path from unrefinedSeed (up to maxRef)
-    if (maxRef !== null && maxRef > 0) {
-      const stepAlloc = unrefinedSeed.map((row) => [...row]);
-      const stepUsedMatrix: number[][] = Array.from({ length: R }, () => new Array<number>(P).fill(0));
-      const stepUsedRarity = new Array<number>(R).fill(0);
-      const stepUsedSlots = new Array<number>(boardMeta.length).fill(0);
-      for (const bi of activeIndices) {
-        for (let rIdx = 0; rIdx < R; rIdx++) {
-          for (const pIdx of eligiblePoolIndices) {
-            const cnt = stepAlloc[bi][slotIdx(rIdx, pIdx)];
-            if (cnt > 0) {
-              stepUsedMatrix[rIdx][pIdx] += cnt;
-              stepUsedRarity[rIdx] += cnt;
-              stepUsedSlots[bi] += cnt;
+    // Seed from unrefined optimal allocation (0 refinements — guarantees refinedScore >= unrefinedScore)
+    const unrefinedBoardByName = new Map(unrefinedResult.boards.map((b) => [b.name, b]));
+    const unrefinedSeed = boardMeta.map((bm) => {
+      const row = new Array<number>(RP).fill(0);
+      const ub = unrefinedBoardByName.get(bm.name);
+      if (ub) {
+        for (const pg of ub.poolGroups) {
+          const pIdx = MOUNT_DAMAGE_POOLS.findIndex((p) => p.key === pg.poolKey);
+          if (pIdx === -1) continue;
+          for (const rar of pg.byRarity) {
+            const rIdx = COMPONENT_RARITIES.findIndex((r) => r.key === rar.rarityKey);
+            if (rIdx !== -1) {
+              row[slotIdx(rIdx, pIdx)] += rar.count;
             }
           }
         }
       }
-      const stepAdded = computeAddedFromMatrix(stepAlloc);
-      let stepRefUsed = 0;
-      const maxSteps = Math.min(maxRef, totalInventoryComponents);
+      return row;
+    });
 
-      for (let k = 0; k < maxSteps; k++) {
-        let bestMoveScore = evalTotals(stepAdded);
-        let moveAction:
-          | { type: 'insert'; bi: number; r: number; p: number; dRef: number }
-          | { type: 'replace'; bi: number; rOut: number; pOut: number; rIn: number; pIn: number; dRef: number }
-          | null = null;
+    const solveForMask = (mask: boolean[]) => {
+      const candidateStarts: number[][][] = [unrefinedSeed.map((row) => [...row])];
 
-        for (const bi of activeIndices) {
-          const sync = boardMeta[bi].syncRate;
-          if (stepUsedSlots[bi] < boardMeta[bi].capacity) {
-            for (let r = 0; r < R; r++) {
-              for (const p of eligiblePoolIndices) {
-                const dRef = addDeltaRef(r, p, stepUsedMatrix, stepUsedRarity, stepRefUsed);
-                if (dRef === null) continue;
-                const pool = MOUNT_DAMAGE_POOLS[p];
-                const d = pool.values[r] * sync;
-                stepAdded[pool.key] += d;
-                const cand = evalTotals(stepAdded);
-                stepAdded[pool.key] -= d;
-                if (cand > bestMoveScore + 1e-11) {
-                  bestMoveScore = cand;
-                  moveAction = { type: 'insert', bi, r, p, dRef };
-                }
-              }
-            }
-          }
-
-          for (let rOut = 0; rOut < R; rOut++) {
-            for (const pOut of eligiblePoolIndices) {
-              if (stepAlloc[bi][slotIdx(rOut, pOut)] === 0) continue;
-              const outPool = MOUNT_DAMAGE_POOLS[pOut];
-              const dOut = outPool.values[rOut] * sync;
-              for (let rIn = 0; rIn < R; rIn++) {
-                for (const pIn of eligiblePoolIndices) {
-                  if (rIn === rOut && pIn === pOut) continue;
-                  const dRef = replaceDeltaRef(
-                    rOut,
-                    pOut,
-                    rIn,
-                    pIn,
-                    stepUsedMatrix,
-                    stepUsedRarity,
-                    stepRefUsed
-                  );
-                  if (dRef === null) continue;
-                  const inPool = MOUNT_DAMAGE_POOLS[pIn];
-                  const dIn = inPool.values[rIn] * sync;
-                  stepAdded[outPool.key] -= dOut;
-                  stepAdded[inPool.key] += dIn;
-                  const cand = evalTotals(stepAdded);
-                  stepAdded[inPool.key] -= dIn;
-                  stepAdded[outPool.key] += dOut;
-                  if (cand > bestMoveScore + 1e-11) {
-                    bestMoveScore = cand;
-                    moveAction = { type: 'replace', bi, rOut, pOut, rIn, pIn, dRef };
-                  }
-                }
-              }
-            }
-          }
-        }
-
-        if (!moveAction) break;
-        if (moveAction.type === 'insert') {
-          const { bi, r, p, dRef } = moveAction;
-          stepAlloc[bi][slotIdx(r, p)] += 1;
-          stepUsedMatrix[r][p] += 1;
-          stepUsedRarity[r] += 1;
-          stepUsedSlots[bi] += 1;
-          stepRefUsed += dRef;
-          stepAdded[MOUNT_DAMAGE_POOLS[p].key] += MOUNT_DAMAGE_POOLS[p].values[r] * boardMeta[bi].syncRate;
-        } else {
-          const { bi, rOut, pOut, rIn, pIn, dRef } = moveAction;
-          stepAlloc[bi][slotIdx(rOut, pOut)] -= 1;
-          stepAlloc[bi][slotIdx(rIn, pIn)] += 1;
-          stepUsedMatrix[rOut][pOut] -= 1;
-          stepUsedMatrix[rIn][pIn] += 1;
-          stepUsedRarity[rOut] -= 1;
-          stepUsedRarity[rIn] += 1;
-          stepRefUsed += dRef;
-          stepAdded[MOUNT_DAMAGE_POOLS[pOut].key] -=
-            MOUNT_DAMAGE_POOLS[pOut].values[rOut] * boardMeta[bi].syncRate;
-          stepAdded[MOUNT_DAMAGE_POOLS[pIn].key] +=
-            MOUNT_DAMAGE_POOLS[pIn].values[rIn] * boardMeta[bi].syncRate;
-        }
-        candidateStarts.push(stepAlloc.map((row) => [...row]));
-      }
-    }
-
-    // Candidate 4+: Threshold-flipping subsets (e.g. seeding Crit Damage past 200% or excluding it)
-    const baseUsedMatrix: number[][] = Array.from({ length: R }, () => new Array<number>(P).fill(0));
-    const baseUsedRarity = new Array<number>(R).fill(0);
-    const baseUsedSlots = new Array<number>(boardMeta.length).fill(0);
-    const baseAdded = createEmptyAdded();
-    const baseSlotSyncs = getRemainingSlotSyncs(baseUsedSlots);
-    const baseLog = Math.log(evalTotals(baseAdded));
-
-    const flippablePoolIndices = eligiblePoolIndices
-      .map((pIdx) => ({
-        pIdx,
-        ...evaluateRefinedPoolFlipPeak(
-          pIdx,
-          baseAdded,
-          baseUsedMatrix,
-          baseUsedRarity,
-          0,
-          baseSlotSyncs,
-          baseLog
-        ),
-      }))
-      .filter((entry) => entry.avgGain > 1e-12 && entry.firstRIdx !== -1)
-      .sort((a, b) => b.avgGain - a.avgGain)
-      .map((entry) => entry.pIdx);
-
-    if (flippablePoolIndices.length > 0) {
-      const subsets: number[][] = [];
-      const n = flippablePoolIndices.length;
-      if (n <= 4) {
-        for (let mask = 0; mask < 1 << n; mask++) {
-          const sub: number[] = [];
-          for (let i = 0; i < n; i++) {
-            if (mask & (1 << i)) sub.push(flippablePoolIndices[i]);
-          }
-          subsets.push(sub);
-        }
-      } else {
-        subsets.push([]);
-        for (let i = 0; i < n; i++) subsets.push([flippablePoolIndices[i]]);
-        for (let k = 2; k <= n; k++) subsets.push(flippablePoolIndices.slice(0, k));
-      }
-
-      for (const sub of subsets.slice(0, 24)) {
+      // 1. Greedy (direct + lookahead)
+      for (const lookahead of [false, true]) {
         const alloc = boardMeta.map(() => new Array<number>(RP).fill(0));
         const usedMatrix: number[][] = Array.from({ length: R }, () => new Array<number>(P).fill(0));
         const usedRarity = new Array<number>(R).fill(0);
         const usedSlots = new Array<number>(boardMeta.length).fill(0);
         const added = createEmptyAdded();
         const refRef = { val: 0 };
-        let ok = true;
+        fillRefinedGreedily(alloc, usedMatrix, usedRarity, usedSlots, added, refRef, mask, lookahead);
+        candidateStarts.push(alloc);
+      }
 
-        for (const pIdx of sub) {
-          const pool = MOUNT_DAMAGE_POOLS[pIdx];
-          const threshold = getPoolThreshold(pool.key);
-          while ((baseVals[pool.key] ?? 0) + added[pool.key] <= threshold + 1e-9) {
-            const targetBi = activeIndices.find((bi) => usedSlots[bi] < boardMeta[bi].capacity);
-            if (targetBi === undefined) {
-              ok = false;
-              break;
-            }
-            let chosenRIdx = -1;
-            let chosenDRef = 0;
-            for (let rIdx = 0; rIdx < R; rIdx++) {
-              const dRef = addDeltaRef(rIdx, pIdx, usedMatrix, usedRarity, refRef.val);
-              if (dRef !== null && usedMatrix[rIdx][pIdx] < ownedMatrix[rIdx][pIdx]) {
-                chosenRIdx = rIdx;
-                chosenDRef = dRef;
-                break;
+      // 2. Incremental greedy refinement path from unrefinedSeed (up to maxRef)
+      if (maxRef !== null && maxRef > 0) {
+        const stepAlloc = unrefinedSeed.map((row) => [...row]);
+        const stepUsedMatrix: number[][] = Array.from({ length: R }, () => new Array<number>(P).fill(0));
+        const stepUsedRarity = new Array<number>(R).fill(0);
+        const stepUsedSlots = new Array<number>(boardMeta.length).fill(0);
+        for (const bi of activeIndices) {
+          for (let rIdx = 0; rIdx < R; rIdx++) {
+            for (const pIdx of eligiblePoolIndices) {
+              const cnt = stepAlloc[bi][slotIdx(rIdx, pIdx)];
+              if (cnt > 0) {
+                stepUsedMatrix[rIdx][pIdx] += cnt;
+                stepUsedRarity[rIdx] += cnt;
+                stepUsedSlots[bi] += cnt;
               }
             }
-            if (chosenRIdx === -1) {
+          }
+        }
+        const stepAdded = computeAddedFromMatrix(stepAlloc);
+        let stepRefUsed = 0;
+        const maxSteps = Math.min(maxRef, totalInventoryComponents);
+
+        for (let k = 0; k < maxSteps; k++) {
+          let bestMoveScore = evalTotals(stepAdded);
+          let moveAction:
+            | { type: 'insert'; bi: number; r: number; p: number; dRef: number }
+            | { type: 'replace'; bi: number; rOut: number; pOut: number; rIn: number; pIn: number; dRef: number }
+            | null = null;
+
+          for (const bi of activeIndices) {
+            const sync = boardMeta[bi].syncRate;
+            if (stepUsedSlots[bi] < boardMeta[bi].capacity) {
+              for (let r = 0; r < R; r++) {
+                for (const p of eligiblePoolIndices) {
+                  const dRef = addDeltaRef(r, p, stepUsedMatrix, stepUsedRarity, stepRefUsed, mask);
+                  if (dRef === null) continue;
+                  const pool = MOUNT_DAMAGE_POOLS[p];
+                  const d = pool.values[r] * sync;
+                  stepAdded[pool.key] += d;
+                  const cand = evalTotals(stepAdded);
+                  stepAdded[pool.key] -= d;
+                  if (cand > bestMoveScore + 1e-11) {
+                    bestMoveScore = cand;
+                    moveAction = { type: 'insert', bi, r, p, dRef };
+                  }
+                }
+              }
+            }
+
+            for (let rOut = 0; rOut < R; rOut++) {
+              for (const pOut of eligiblePoolIndices) {
+                if (stepAlloc[bi][slotIdx(rOut, pOut)] === 0) continue;
+                const outPool = MOUNT_DAMAGE_POOLS[pOut];
+                const dOut = outPool.values[rOut] * sync;
+                for (let rIn = 0; rIn < R; rIn++) {
+                  for (const pIn of eligiblePoolIndices) {
+                    if (rIn === rOut && pIn === pOut) continue;
+                    const dRef = replaceDeltaRef(
+                      rOut,
+                      pOut,
+                      rIn,
+                      pIn,
+                      stepUsedMatrix,
+                      stepUsedRarity,
+                      stepRefUsed,
+                      mask
+                    );
+                    if (dRef === null) continue;
+                    const inPool = MOUNT_DAMAGE_POOLS[pIn];
+                    const dIn = inPool.values[rIn] * sync;
+                    stepAdded[outPool.key] -= dOut;
+                    stepAdded[inPool.key] += dIn;
+                    const cand = evalTotals(stepAdded);
+                    stepAdded[inPool.key] -= dIn;
+                    stepAdded[outPool.key] += dOut;
+                    if (cand > bestMoveScore + 1e-11) {
+                      bestMoveScore = cand;
+                      moveAction = { type: 'replace', bi, rOut, pOut, rIn, pIn, dRef };
+                    }
+                  }
+                }
+              }
+            }
+          }
+
+          if (!moveAction) break;
+          if (moveAction.type === 'insert') {
+            const { bi, r, p, dRef } = moveAction;
+            stepAlloc[bi][slotIdx(r, p)] += 1;
+            stepUsedMatrix[r][p] += 1;
+            stepUsedRarity[r] += 1;
+            stepUsedSlots[bi] += 1;
+            stepRefUsed += dRef;
+            stepAdded[MOUNT_DAMAGE_POOLS[p].key] += MOUNT_DAMAGE_POOLS[p].values[r] * boardMeta[bi].syncRate;
+          } else {
+            const { bi, rOut, pOut, rIn, pIn, dRef } = moveAction;
+            stepAlloc[bi][slotIdx(rOut, pOut)] -= 1;
+            stepAlloc[bi][slotIdx(rIn, pIn)] += 1;
+            stepUsedMatrix[rOut][pOut] -= 1;
+            stepUsedMatrix[rIn][pIn] += 1;
+            stepUsedRarity[rOut] -= 1;
+            stepUsedRarity[rIn] += 1;
+            stepRefUsed += dRef;
+            stepAdded[MOUNT_DAMAGE_POOLS[pOut].key] -=
+              MOUNT_DAMAGE_POOLS[pOut].values[rOut] * boardMeta[bi].syncRate;
+            stepAdded[MOUNT_DAMAGE_POOLS[pIn].key] +=
+              MOUNT_DAMAGE_POOLS[pIn].values[rIn] * boardMeta[bi].syncRate;
+          }
+          candidateStarts.push(stepAlloc.map((row) => [...row]));
+        }
+      }
+
+      // 3. Threshold-flipping subsets
+      const baseUsedMatrix: number[][] = Array.from({ length: R }, () => new Array<number>(P).fill(0));
+      const baseUsedRarity = new Array<number>(R).fill(0);
+      const baseUsedSlots = new Array<number>(boardMeta.length).fill(0);
+      const baseAdded = createEmptyAdded();
+      const baseSlotSyncs = getRemainingSlotSyncs(baseUsedSlots);
+      const baseLog = Math.log(evalTotals(baseAdded));
+
+      const flippablePoolIndices = eligiblePoolIndices
+        .map((pIdx) => ({
+          pIdx,
+          ...evaluateRefinedPoolFlipPeak(
+            pIdx,
+            baseAdded,
+            baseUsedMatrix,
+            baseUsedRarity,
+            0,
+            baseSlotSyncs,
+            baseLog,
+            mask
+          ),
+        }))
+        .filter((entry) => entry.avgGain > 1e-12 && entry.firstRIdx !== -1)
+        .sort((a, b) => b.avgGain - a.avgGain)
+        .map((entry) => entry.pIdx);
+
+      if (flippablePoolIndices.length > 0) {
+        const subsets: number[][] = [];
+        const n = flippablePoolIndices.length;
+        if (n <= 4) {
+          for (let m = 0; m < 1 << n; m++) {
+            const sub: number[] = [];
+            for (let i = 0; i < n; i++) {
+              if (m & (1 << i)) sub.push(flippablePoolIndices[i]);
+            }
+            subsets.push(sub);
+          }
+        } else {
+          subsets.push([]);
+          for (let i = 0; i < n; i++) subsets.push([flippablePoolIndices[i]]);
+          for (let k = 2; k <= n; k++) subsets.push(flippablePoolIndices.slice(0, k));
+        }
+
+        for (const sub of subsets.slice(0, 24)) {
+          const alloc = boardMeta.map(() => new Array<number>(RP).fill(0));
+          const usedMatrix: number[][] = Array.from({ length: R }, () => new Array<number>(P).fill(0));
+          const usedRarity = new Array<number>(R).fill(0);
+          const usedSlots = new Array<number>(boardMeta.length).fill(0);
+          const added = createEmptyAdded();
+          const refRef = { val: 0 };
+          let ok = true;
+
+          for (const pIdx of sub) {
+            const pool = MOUNT_DAMAGE_POOLS[pIdx];
+            const threshold = getPoolThreshold(pool.key);
+            while ((baseVals[pool.key] ?? 0) + added[pool.key] <= threshold + 1e-9) {
+              const targetBi = activeIndices.find((bi) => usedSlots[bi] < boardMeta[bi].capacity);
+              if (targetBi === undefined) {
+                ok = false;
+                break;
+              }
+              let chosenRIdx = -1;
+              let chosenDRef = 0;
               for (let rIdx = 0; rIdx < R; rIdx++) {
-                const dRef = addDeltaRef(rIdx, pIdx, usedMatrix, usedRarity, refRef.val);
-                if (dRef !== null) {
+                const dRef = addDeltaRef(rIdx, pIdx, usedMatrix, usedRarity, refRef.val, mask);
+                if (dRef !== null && usedMatrix[rIdx][pIdx] < ownedMatrix[rIdx][pIdx]) {
                   chosenRIdx = rIdx;
                   chosenDRef = dRef;
                   break;
                 }
               }
+              if (chosenRIdx === -1) {
+                for (let rIdx = 0; rIdx < R; rIdx++) {
+                  const dRef = addDeltaRef(rIdx, pIdx, usedMatrix, usedRarity, refRef.val, mask);
+                  if (dRef !== null) {
+                    chosenRIdx = rIdx;
+                    chosenDRef = dRef;
+                    break;
+                  }
+                }
+              }
+              if (chosenRIdx === -1) {
+                ok = false;
+                break;
+              }
+              alloc[targetBi][slotIdx(chosenRIdx, pIdx)] += 1;
+              usedMatrix[chosenRIdx][pIdx] += 1;
+              usedRarity[chosenRIdx] += 1;
+              usedSlots[targetBi] += 1;
+              refRef.val += chosenDRef;
+              added[pool.key] += pool.values[chosenRIdx] * boardMeta[targetBi].syncRate;
             }
-            if (chosenRIdx === -1) {
-              ok = false;
-              break;
-            }
-            alloc[targetBi][slotIdx(chosenRIdx, pIdx)] += 1;
-            usedMatrix[chosenRIdx][pIdx] += 1;
-            usedRarity[chosenRIdx] += 1;
-            usedSlots[targetBi] += 1;
-            refRef.val += chosenDRef;
-            added[pool.key] += pool.values[chosenRIdx] * boardMeta[targetBi].syncRate;
+            if (!ok) break;
           }
-          if (!ok) break;
-        }
 
-        if (ok) {
-          const chosen = new Set(sub);
-          const forbidden = new Set(flippablePoolIndices.filter((pIdx) => !chosen.has(pIdx)));
-          fillRefinedGreedily(alloc, usedMatrix, usedRarity, usedSlots, added, refRef, true, forbidden);
-          candidateStarts.push(alloc);
+          if (ok) {
+            const chosen = new Set(sub);
+            const forbidden = new Set(flippablePoolIndices.filter((pIdx) => !chosen.has(pIdx)));
+            fillRefinedGreedily(alloc, usedMatrix, usedRarity, usedSlots, added, refRef, mask, true, forbidden);
+            candidateStarts.push(alloc);
+          }
         }
+      }
+
+      const seen = new Set<string>();
+      const polished: { alloc: number[][]; score: number }[] = [];
+      for (const startAlloc of candidateStarts) {
+        const key = startAlloc.map((row) => row.join(',')).join('|');
+        if (seen.has(key)) continue;
+        seen.add(key);
+
+        polished.push(refineRefinedSolution(startAlloc, mask, false));
+      }
+
+      polished.sort((a, b) => b.score - a.score);
+      let maskBest = polished[0] ?? { alloc: unrefinedSeed.map((r) => [...r]), score: unrefinedResult.baselineScore.score };
+
+      if (maxRef !== null && maxRef > 0) {
+        for (const cand of polished.slice(0, 2)) {
+          const traded = refineRefinedSolution(cand.alloc.map((r) => [...r]), mask, true);
+          if (traded.score > maskBest.score + 1e-11) {
+            maskBest = traded;
+          }
+        }
+      }
+
+      return maskBest;
+    };
+
+    // Guarantee monotonicity across subsets: an enabled rarity never forces a refinement
+    // when locking any subset of enabled rarities achieves a higher score.
+    const activeRefinableRarities = Array.from({ length: R }, (_, rIdx) => rIdx).filter(
+      (rIdx) => refinableMask[rIdx] && totalByRarity[rIdx] > 0
+    );
+
+    const subMasksToEvaluate: boolean[][] = [];
+    if (activeRefinableRarities.length === 0 || maxRef === 0) {
+      subMasksToEvaluate.push(refinableMask);
+    } else {
+      const k = activeRefinableRarities.length;
+      for (let m = 1; m < 1 << k; m++) {
+        const subMask = new Array<boolean>(R).fill(false);
+        for (let i = 0; i < k; i++) {
+          if (m & (1 << i)) {
+            subMask[activeRefinableRarities[i]] = true;
+          }
+        }
+        subMasksToEvaluate.push(subMask);
       }
     }
 
-    const seen = new Set<string>();
-    for (const startAlloc of candidateStarts) {
-      const key = startAlloc.map((row) => row.join(',')).join('|');
-      if (seen.has(key)) continue;
-      seen.add(key);
-
-      const refined = refineRefinedSolution(startAlloc);
-      if (refined.score > bestScore + 1e-11) {
-        bestAlloc = refined.alloc;
-        bestScore = refined.score;
+    for (const subMask of subMasksToEvaluate) {
+      const res = solveForMask(subMask);
+      if (res.score > bestScore + 1e-11) {
+        bestAlloc = res.alloc;
+        bestScore = res.score;
       }
+    }
+
+    // Final polish under the full requested mask in case remaining unlocked rarities add more value
+    const finalPolished = refineRefinedSolution(bestAlloc.map((row) => [...row]), refinableMask, true);
+    if (finalPolished.score > bestScore + 1e-11) {
+      bestAlloc = finalPolished.alloc;
+      bestScore = finalPolished.score;
     }
   }
 
