@@ -7,6 +7,7 @@ import {
   profileAnalysisToCsv,
 } from '../utils/clientProfileAnalyzer';
 import { computeBaseMultiplier } from '../utils/mountOptimizer';
+import shareButtonGuideImg from '../assets/images/sio_share_button_crop.png';
 
 interface ProfileAnalyzerProps {
   analysis: ProfileAnalysis | null;
@@ -97,9 +98,7 @@ export function ProfileAnalyzer({
             Profile Damage Pool Analyzer
           </h1>
           <p className="mt-2 text-lg text-slate-600 dark:text-slate-400 max-w-3xl leading-relaxed">
-            Supply any <span className="font-mono text-base text-sky-600 dark:text-sky-400">sio-tools.exp0.dev</span> profile URL
-            (<span className="font-mono text-base text-slate-700 dark:text-slate-300">?code=</span>, <span className="font-mono text-base text-slate-700 dark:text-slate-300">?raw=</span>,{' '}
-            <span className="font-mono text-base text-slate-700 dark:text-slate-300">is.gd</span>, <span className="font-mono text-base text-slate-700 dark:text-slate-300">da.gd</span>) to extract
+            Supply any <span className="font-mono text-base text-sky-600 dark:text-sky-400">sio-tools.exp0.dev</span> share profile URL to extract
             the 10 Result damage pools, inspect each mount&apos;s <span className="font-medium text-slate-800 dark:text-slate-200">Stats (%)</span>, and
             subtract entered mount pools from the Result totals.
           </p>
@@ -158,6 +157,19 @@ export function ProfileAnalyzer({
               {loading ? 'Analyzing...' : 'Analyze Profile'}
             </button>
           </div>
+        </div>
+
+        <div className="pt-1 flex flex-col sm:flex-row sm:items-center gap-3 border-t border-slate-100 dark:border-slate-800/80">
+          <div className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            On <span className="font-mono text-slate-700 dark:text-slate-300">sio-tools.exp0.dev</span>, click{' '}
+            <span className="font-semibold text-slate-700 dark:text-slate-200">Share</span> to copy your share profile URL:
+          </div>
+          <img
+            src={shareButtonGuideImg}
+            alt="Share button in sio-tools.exp0.dev profile controls"
+            referrerPolicy="no-referrer"
+            className="h-11 w-auto max-w-full rounded-lg border border-slate-200 dark:border-slate-700/80 shadow-sm object-contain self-start sm:self-auto"
+          />
         </div>
       </form>
 
