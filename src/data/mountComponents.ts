@@ -117,3 +117,49 @@ export function loadSavedInventory(): ComponentInventoryMap {
     return base;
   }
 }
+
+export function encodeInventoryParam(inventory: ComponentInventoryMap): string {
+  return MOUNT_DAMAGE_POOLS.map((pool) => {
+    const counts = inventory[pool.key];
+    const vals = COMPONENT_RARITIES.map((r) => {
+      const n = Number(counts?.[r.key] ?? 0);
+      if (!Number.isFinite(n) || n <= 0) return 0;
+      return Math.min(999, Math.floor(n));
+    });
+    if (vals.every((v) => v === 0)) return '0';
+    return vals.join('.');
+  }).join('-');
+}
+
+export function decodeInventoryParam(param: string): ComponentInventoryMap | null {
+  const trimmed = param.trim();
+  if (!trimmed) return null;
+
+  const segments = trimmed.split('-');
+  if (segments.length === 0 || segments.length > MOUNT_DAMAGE_POOLS.length) {
+    return null;
+  }
+
+  const next = createEmptyInventory();
+  for (let pIdx = 0; pIdx < segments.length; pIdx++) {
+    const seg = segments[pIdx];
+    const pool = MOUNT_DAMAGE_POOLS[pIdx];
+    if (seg === '0') continue;
+
+    const parts = seg.split('.');
+    if (parts.length !== COMPONENT_RARITIES.length) {
+      return null;
+    }
+
+    for (let rIdx = 0; rIdx < COMPONENT_RARITIES.length; rIdx++) {
+      const part = parts[rIdx];
+      if (!/^\d{1,3}$/.test(part)) {
+        return null;
+      }
+      const num = parseInt(part, 10);
+      next[pool.key][COMPONENT_RARITIES[rIdx].key] = Math.min(999, Math.max(0, num));
+    }
+  }
+
+  return next;
+}

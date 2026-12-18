@@ -5,6 +5,7 @@ import { MountComponentInventory } from './components/MountComponentInventory';
 import { ProfileAnalyzer } from './components/ProfileAnalyzer';
 import {
   INVENTORY_STORAGE_KEY,
+  decodeInventoryParam,
   loadSavedInventory,
   type ComponentInventoryMap,
 } from './data/mountComponents';
@@ -14,7 +15,19 @@ const THEME_STORAGE_KEY = 'sio_theme_preference_v1';
 
 export default function App() {
   const [analysis, setAnalysis] = useState<ProfileAnalysis | null>(null);
-  const [inventory, setInventory] = useState<ComponentInventoryMap>(loadSavedInventory);
+  const [inventory, setInventory] = useState<ComponentInventoryMap>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const invParam = params.get('inv');
+      if (invParam) {
+        const decoded = decodeInventoryParam(invParam);
+        if (decoded) return decoded;
+      }
+    } catch {
+      // Ignore malformed URLs and fall back to saved inventory
+    }
+    return loadSavedInventory();
+  });
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem(THEME_STORAGE_KEY);
@@ -48,6 +61,19 @@ export default function App() {
       // Ignore storage errors
     }
   }, [isDark]);
+
+  function handleInventoryChange(next: ComponentInventoryMap) {
+    setInventory(next);
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('inv')) {
+        url.searchParams.delete('inv');
+        window.history.replaceState(null, '', url.toString());
+      }
+    } catch {
+      // Ignore history errors
+    }
+  }
 
   return (
     <div id="top" className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 selection:bg-sky-500/30 selection:text-sky-200 transition-colors">
@@ -111,7 +137,7 @@ export default function App() {
 
       <main className="flex-1 w-full max-w-[1280px] mx-auto px-6 py-10 space-y-12">
         <ProfileAnalyzer analysis={analysis} onAnalysisChange={setAnalysis} />
-        <MountComponentInventory inventory={inventory} onChange={setInventory} />
+        <MountComponentInventory inventory={inventory} onChange={handleInventoryChange} />
         <MountBoardOptimizer analysis={analysis} inventory={inventory} />
       </main>
 

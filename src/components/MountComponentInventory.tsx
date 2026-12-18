@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { AlertTriangle, ChevronRight, Download, Minus, Plus, RotateCcw, Upload } from 'lucide-react';
+import { AlertTriangle, Check, ChevronRight, Download, Link2, Minus, Plus, RotateCcw, Upload } from 'lucide-react';
 import {
   COMPONENT_RARITIES,
   MOUNT_DAMAGE_POOLS,
   createEmptyInventory,
+  encodeInventoryParam,
   parseInventoryJson,
   type ComponentInventoryMap,
   type ComponentRarityKey,
@@ -17,6 +18,8 @@ interface MountComponentInventoryProps {
 export function MountComponentInventory({ inventory, onChange }: MountComponentInventoryProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [fallbackShareUrl, setFallbackShareUrl] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState<boolean>(() => {
     for (const pool of MOUNT_DAMAGE_POOLS) {
       const counts = inventory[pool.key];
@@ -135,6 +138,24 @@ export function MountComponentInventory({ inventory, onChange }: MountComponentI
     URL.revokeObjectURL(url);
   }
 
+  async function handleCopyShareLink() {
+    const encoded = encodeInventoryParam(inventory);
+    const url = new URL(window.location.href);
+    url.searchParams.set('inv', encoded);
+    url.hash = '';
+    const shareUrl = url.toString();
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setFallbackShareUrl(null);
+      setShareCopied(true);
+      window.setTimeout(() => setShareCopied(false), 2000);
+    } catch {
+      setShareCopied(false);
+      setFallbackShareUrl(shareUrl);
+    }
+  }
+
   return (
     <section id="component-inventory" className="pt-12 border-t border-slate-200 dark:border-slate-800 space-y-5">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
@@ -199,6 +220,24 @@ export function MountComponentInventory({ inventory, onChange }: MountComponentI
           </button>
           <button
             type="button"
+            onClick={handleCopyShareLink}
+            disabled={summary.grandUnits === 0}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
+          >
+            {shareCopied ? (
+              <>
+                <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                Link Copied
+              </>
+            ) : (
+              <>
+                <Link2 className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                Share Link
+              </>
+            )}
+          </button>
+          <button
+            type="button"
             onClick={handleExportJson}
             disabled={summary.grandUnits === 0}
             className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
@@ -217,6 +256,29 @@ export function MountComponentInventory({ inventory, onChange }: MountComponentI
           </button>
         </div>
       </div>
+
+      {fallbackShareUrl && (
+        <div className="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center gap-2.5 shadow-sm">
+          <span className="text-xs font-medium text-slate-600 dark:text-slate-400 shrink-0">
+            Inventory Share Link:
+          </span>
+          <input
+            type="text"
+            readOnly
+            value={fallbackShareUrl}
+            onFocus={(e) => e.currentTarget.select()}
+            aria-label="Inventory share URL"
+            className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500/30"
+          />
+          <button
+            type="button"
+            onClick={() => setFallbackShareUrl(null)}
+            className="text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 self-end sm:self-center cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {importError && (
         <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-xl p-4 flex items-start gap-3 text-rose-900 dark:text-rose-200">
