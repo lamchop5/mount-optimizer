@@ -253,22 +253,31 @@ export function loadInventoryProfilesStore(): InventoryProfilesStore {
 
 export function applySharedInventoryToStore(
   store: InventoryProfilesStore,
-  sharedInventory: ComponentInventoryMap
+  sharedInventory: ComponentInventoryMap,
+  sharedName?: string | null
 ): InventoryProfilesStore {
   const encodedTarget = encodeInventoryParam(sharedInventory);
-  const existingMatch = store.profiles.find(
-    (p) => encodeInventoryParam(p.inventory) === encodedTarget
+  const cleanedName = sharedName?.trim().slice(0, 40) ?? '';
+  const baseName =
+    cleanedName && cleanedName.toLowerCase() !== 'my inventory'
+      ? cleanedName
+      : 'Shared Inventory';
+
+  const existingSharedMatch = store.profiles.find(
+    (p) =>
+      p.id.startsWith('shared_') &&
+      encodeInventoryParam(p.inventory) === encodedTarget
   );
-  if (existingMatch) {
+  if (existingSharedMatch) {
     return {
       ...store,
-      activeId: existingMatch.id,
+      activeId: existingSharedMatch.id,
     };
   }
 
   const sharedProfile: InventoryProfile = {
     id: createInventoryProfileId('shared'),
-    name: createUniqueProfileName(store.profiles, 'Shared Inventory'),
+    name: createUniqueProfileName(store.profiles, baseName),
     inventory: sharedInventory,
   };
 

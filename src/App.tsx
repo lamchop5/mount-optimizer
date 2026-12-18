@@ -21,8 +21,16 @@ const THEME_STORAGE_KEY = 'sio_theme_preference_v1';
 function clearUrlInvParam() {
   try {
     const url = new URL(window.location.href);
+    let changed = false;
     if (url.searchParams.has('inv')) {
       url.searchParams.delete('inv');
+      changed = true;
+    }
+    if (url.searchParams.has('name')) {
+      url.searchParams.delete('name');
+      changed = true;
+    }
+    if (changed) {
       window.history.replaceState(null, '', url.toString());
     }
   } catch {
@@ -30,24 +38,27 @@ function clearUrlInvParam() {
   }
 }
 
+function applyUrlSharedInventory(store: InventoryProfilesStore): InventoryProfilesStore {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const invParam = params.get('inv');
+    if (invParam) {
+      const decoded = decodeInventoryParam(invParam);
+      if (decoded) {
+        return applySharedInventoryToStore(store, decoded, params.get('name'));
+      }
+    }
+  } catch {
+    // Ignore malformed URLs and fall back to saved store
+  }
+  return store;
+}
+
 export default function App() {
   const [analysis, setAnalysis] = useState<ProfileAnalysis | null>(null);
-  const [inventoryStore, setInventoryStore] = useState<InventoryProfilesStore>(() => {
-    const baseStore = loadInventoryProfilesStore();
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const invParam = params.get('inv');
-      if (invParam) {
-        const decoded = decodeInventoryParam(invParam);
-        if (decoded) {
-          return applySharedInventoryToStore(baseStore, decoded);
-        }
-      }
-    } catch {
-      // Ignore malformed URLs and fall back to saved store
-    }
-    return baseStore;
-  });
+  const [inventoryStore, setInventoryStore] = useState<InventoryProfilesStore>(() =>
+    applyUrlSharedInventory(loadInventoryProfilesStore())
+  );
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem(THEME_STORAGE_KEY);
@@ -67,6 +78,23 @@ export default function App() {
       // Ignore storage quota issues
     }
   }, [inventoryStore]);
+
+  useEffect(() => {
+    function handlePopState() {
+      setInventoryStore((prev) => applyUrlSharedInventory(prev));
+    }
+    function handleStorage(e: StorageEvent) {
+      if (e.key === INVENTORY_PROFILES_STORAGE_KEY) {
+        setInventoryStore(loadInventoryProfilesStore());
+      }
+    }
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;

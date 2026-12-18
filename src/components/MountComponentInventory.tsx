@@ -174,6 +174,12 @@ export function MountComponentInventory({
     const encoded = encodeInventoryParam(inventory);
     const url = new URL(window.location.href);
     url.searchParams.set('inv', encoded);
+    const customName = activeProfile?.name.trim() ?? '';
+    if (customName && customName.toLowerCase() !== 'my inventory') {
+      url.searchParams.set('name', customName);
+    } else {
+      url.searchParams.delete('name');
+    }
     url.hash = '';
     const shareUrl = url.toString();
 
