@@ -11,6 +11,7 @@ import {
   optimizeMountBoardsWithRefining,
 } from '../utils/mountOptimizer';
 import { MountIcon } from './MountIcon';
+import { SioShareLinkBar } from './SioShareLinkBar';
 
 const RARITY_TEXT_CLASS: Record<ComponentRarityKey, string> = {
   red: 'text-rose-600 dark:text-rose-400',
@@ -296,6 +297,14 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
               </div>
             </div>
           </div>
+
+          {analysis && (
+            <SioShareLinkBar
+              analysis={analysis}
+              boards={result.boards}
+              title="sio-tools Share Link (Optimized Mounts)"
+            />
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left: Optimal Placement per Mount Board */}
@@ -706,6 +715,14 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
                   </div>
                 </div>
               </div>
+
+              {analysis && (
+                <SioShareLinkBar
+                  analysis={analysis}
+                  boards={refinedResult.boards}
+                  title="sio-tools Share Link (Refined Mounts)"
+                />
+              )}
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 {/* Left: Refined Optimal Placement by Board */}

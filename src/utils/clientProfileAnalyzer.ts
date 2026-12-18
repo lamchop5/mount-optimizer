@@ -5,7 +5,7 @@ import type {
   ProfileDamagePoolRow,
   ProfileMountStats,
 } from '../types';
-import { computeBaseMultiplierFromValues } from './mountOptimizer';
+import { computeBaseMultiplierFromValues, type OptimizedMountBoard } from './mountOptimizer';
 
 const BASE_URL = 'https://sio-tools.exp0.dev';
 const API_URL = 'https://sio-api.exp0.dev';
@@ -413,6 +413,7 @@ export async function analyzeProfileClient(
       entered_stats: umEntered,
       effective_stats: umEffective,
     },
+    raw_config: config,
   };
 }
 
@@ -534,4 +535,116 @@ export async function generateSampleProfileUrlClient(): Promise<{ raw: string; u
   };
   const raw = await codec.f(sample);
   return { raw, url: `${BASE_URL}/?raw=${raw}` };
+}
+
+const MOUNT_STAT_KEYS = [
+  'critDamage',
+  'skillDamage',
+  'shieldDamage',
+  'laceration',
+  'damageBoss',
+  'chilled',
+  'poisoned',
+  'weakened',
+] as const;
+
+export async function buildOptimizedSioToolsUrl(
+  analysis: ProfileAnalysis,
+  boards: OptimizedMountBoard[]
+): Promise<{ raw: string; url: string }> {
+  const { codec, defaults } = getSioEngine();
+  const baseConfig = analysis.raw_config ?? defaults.f;
+  const cloned = JSON.parse(JSON.stringify(baseConfig)) as Record<string, unknown>;
+
+  const existingMounts = (cloned.mounts as {
+    active?: string | null;
+    data?: Record<
+      string,
+      {
+        enabled?: boolean;
+        stars?: number;
+        limitBoost?: number;
+        stats?: Record<string, number>;
+      }
+    >;
+    universalModule?: {
+      level?: number;
+      stats?: Record<string, number>;
+    };
+  }) ?? {};
+
+  const nextData = { ...(existingMounts.data ?? {}) };
+  const nextUniversal = { ...(existingMounts.universalModule ?? { level: 0, stats: {} }) };
+
+  for (const board of boards) {
+    const nextStats: Record<string, number> = {};
+    for (const k of MOUNT_STAT_KEYS) {
+      nextStats[k] = 0;
+    }
+    for (const pg of board.poolGroups) {
+      nextStats[pg.poolKey] = pg.rawPct;
+    }
+
+    if (board.isUniversalModule) {
+      nextUniversal.level = board.level ?? nextUniversal.level ?? 0;
+      nextUniversal.stats = nextStats;
+    } else {
+      const prevEntry = nextData[board.name] ?? {};
+      const shouldEnable =
+        Boolean(prevEntry.enabled ?? board.enabled) ||
+        (board.includedInOptimization && board.usedSlots > 0);
+      nextData[board.name] = {
+        ...prevEntry,
+        enabled: shouldEnable,
+        stars: prevEntry.stars ?? board.stars,
+        stats: nextStats,
+      };
+    }
+  }
+
+  cloned.mounts = {
+    ...existingMounts,
+    data: nextData,
+    universalModule: nextUniversal,
+  };
+
+  const raw = await codec.f(cloned);
+  return { raw, url: `${BASE_URL}/?raw=${raw}` };
+}
+
+const shortUrlCache = new Map<string, Promise<string>>();
+
+export async function shortenSioToolsUrl(fullUrl: string): Promise<string> {
+  const cached = shortUrlCache.get(fullUrl);
+  if (cached) return cached;
+
+  const request = (async () => {
+    const res = await fetch(
+      `${API_URL}/isgd/create.php?format=json&url=${encodeURIComponent(fullUrl)}`
+    );
+    if (!res.ok) {
+      throw new Error(`Short link service returned ${res.status}`);
+    }
+    const payload = (await res.json()) as {
+      shorturl?: string;
+      errormessage?: string;
+    };
+    if (!payload?.shorturl) {
+      throw new Error(payload?.errormessage || 'Unable to generate short link');
+    }
+    const parsed = new URL(payload.shorturl);
+    const code = parsed.pathname.replace(/^\/+|\/+$/g, '');
+    if (!code) {
+      throw new Error('Short link service returned an empty code');
+    }
+    return `${BASE_URL}/?code=${code}`;
+  })();
+
+  shortUrlCache.set(fullUrl, request);
+  try {
+    return await request;
+  } catch (err) {
+    shortUrlCache.delete(fullUrl);
+    throw err;
+  }
 }

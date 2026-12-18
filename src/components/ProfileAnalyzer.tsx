@@ -59,8 +59,9 @@ export function ProfileAnalyzer({
 
   function handleDownloadProfileJson() {
     if (!analysis) return;
+    const { raw_config: _rawConfig, ...exportableAnalysis } = analysis;
     const payload = {
-      ...analysis,
+      ...exportableAnalysis,
       include_universal_module: true,
       base_multiplier: baseMultiplier ?? analysis.base_multiplier,
       damage_pools: analysis.damage_pools.map((row) => ({
