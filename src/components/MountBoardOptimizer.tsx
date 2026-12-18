@@ -600,113 +600,7 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
               )}
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                {/* Left: Refined Optimal Placement by Board */}
-                <div className="lg:col-span-7 bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm">
-                  <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4">
-                    <h4 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                      Refined Optimal Component Placement by Board
-                    </h4>
-                    <span className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
-                      {refinedResult.totalSlotsUsed}/{refinedResult.totalEnabledCapacity} slots used
-                    </span>
-                  </div>
-
-                  <div className="divide-y divide-slate-200 dark:divide-slate-800/80">
-                    {refinedResult.boards.map((board) => (
-                      <div key={board.name} className="p-4 hover:bg-slate-50 dark:hover:bg-slate-800/20 transition-colors">
-                        <div className="flex items-start gap-3">
-                          {board.isUniversalModule ? (
-                            <div
-                              style={{ width: 42, height: 42 }}
-                              className="flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-sky-400 shrink-0"
-                              aria-label={board.name}
-                            >
-                              <Cpu className="w-5 h-5" />
-                            </div>
-                          ) : (
-                            <MountIcon slug={board.slug} name={board.name} rarity={board.rarity} size={42} />
-                          )}
-
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-0.5 sm:gap-2">
-                              <span className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                                {board.name}
-                              </span>
-                              <span className="text-xs sm:text-sm font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                                {board.isUniversalModule ? (
-                                  <>
-                                    {board.enabled ? (
-                                      <span className="text-emerald-600 dark:text-emerald-400 font-medium">Enabled</span>
-                                    ) : (
-                                      <span className="text-slate-400 dark:text-slate-500">Disabled</span>
-                                    )}{' '}
-                                    · Level {board.level ?? 0} · Sync {board.syncRatePct}% ·{' '}
-                                  </>
-                                ) : (
-                                  <>
-                                    {board.active ? (
-                                      <span className="text-sky-600 dark:text-sky-400 font-medium">Active</span>
-                                    ) : board.enabled ? (
-                                      <span className="text-emerald-600 dark:text-emerald-400 font-medium">Enabled</span>
-                                    ) : (
-                                      <span className="text-slate-400 dark:text-slate-500">Disabled</span>
-                                    )}{' '}
-                                    · {board.stars}★ · Sync {board.syncRatePct}% ·{' '}
-                                  </>
-                                )}
-                                <strong className="text-slate-800 dark:text-slate-200">
-                                  {board.usedSlots}/{board.capacity} slots
-                                </strong>
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="mt-2.5 sm:pl-[54px]">
-                          {!board.includedInOptimization ? (
-                            <p className="text-sm text-slate-400 dark:text-slate-500">
-                              {board.isUniversalModule
-                                ? 'Universal Module disabled (Level 0)'
-                                : 'Disabled in imported profile (0% sync)'}
-                            </p>
-                          ) : board.poolGroups.length === 0 ? (
-                            <p className="text-sm text-slate-400 dark:text-slate-500">No components placed</p>
-                          ) : (
-                            <ul className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                              {board.poolGroups.map((pg) => (
-                                <li
-                                  key={pg.poolKey}
-                                  className="py-2 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 text-sm"
-                                >
-                                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                                    <span className="font-medium text-slate-800 dark:text-slate-200">{pg.poolLabel}</span>
-                                    <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                                      (
-                                      {pg.byRarity.map((r, idx) => (
-                                        <span key={r.rarityKey}>
-                                          {idx > 0 && ', '}
-                                          <span className={`font-semibold ${RARITY_TEXT_CLASS[r.rarityKey]}`}>
-                                            {r.count}× {r.rarityLabel}
-                                          </span>
-                                        </span>
-                                      ))}
-                                      )
-                                    </span>
-                                  </div>
-                                  <span className="font-mono tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                                    +{formatPct(pg.rawPct)}
-                                  </span>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Right: Recommended Refinements + Refined Projected Pools + Unplaced */}
+                {/* Left: Recommended Refinements + Refined Projected Pools + Unplaced */}
                 <div className="lg:col-span-5 space-y-6">
                   <div className="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm">
                     <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4">
@@ -852,6 +746,112 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
                       </ul>
                     </div>
                   )}
+                </div>
+
+                {/* Right: Refined Optimal Placement by Board */}
+                <div className="lg:col-span-7 bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm">
+                  <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4">
+                    <h4 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                      Refined Optimal Component Placement by Board
+                    </h4>
+                    <span className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
+                      {refinedResult.totalSlotsUsed}/{refinedResult.totalEnabledCapacity} slots used
+                    </span>
+                  </div>
+
+                  <div className="divide-y divide-slate-200 dark:divide-slate-800/80">
+                    {refinedResult.boards.map((board) => (
+                      <div key={board.name} className="p-4 hover:bg-slate-50 dark:hover:bg-slate-800/20 transition-colors">
+                        <div className="flex items-start gap-3">
+                          {board.isUniversalModule ? (
+                            <div
+                              style={{ width: 42, height: 42 }}
+                              className="flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-sky-400 shrink-0"
+                              aria-label={board.name}
+                            >
+                              <Cpu className="w-5 h-5" />
+                            </div>
+                          ) : (
+                            <MountIcon slug={board.slug} name={board.name} rarity={board.rarity} size={42} />
+                          )}
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-0.5 sm:gap-2">
+                              <span className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                                {board.name}
+                              </span>
+                              <span className="text-xs sm:text-sm font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                                {board.isUniversalModule ? (
+                                  <>
+                                    {board.enabled ? (
+                                      <span className="text-emerald-600 dark:text-emerald-400 font-medium">Enabled</span>
+                                    ) : (
+                                      <span className="text-slate-400 dark:text-slate-500">Disabled</span>
+                                    )}{' '}
+                                    · Level {board.level ?? 0} · Sync {board.syncRatePct}% ·{' '}
+                                  </>
+                                ) : (
+                                  <>
+                                    {board.active ? (
+                                      <span className="text-sky-600 dark:text-sky-400 font-medium">Active</span>
+                                    ) : board.enabled ? (
+                                      <span className="text-emerald-600 dark:text-emerald-400 font-medium">Enabled</span>
+                                    ) : (
+                                      <span className="text-slate-400 dark:text-slate-500">Disabled</span>
+                                    )}{' '}
+                                    · {board.stars}★ · Sync {board.syncRatePct}% ·{' '}
+                                  </>
+                                )}
+                                <strong className="text-slate-800 dark:text-slate-200">
+                                  {board.usedSlots}/{board.capacity} slots
+                                </strong>
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="mt-2.5 sm:pl-[54px]">
+                          {!board.includedInOptimization ? (
+                            <p className="text-sm text-slate-400 dark:text-slate-500">
+                              {board.isUniversalModule
+                                ? 'Universal Module disabled (Level 0)'
+                                : 'Disabled in imported profile (0% sync)'}
+                            </p>
+                          ) : board.poolGroups.length === 0 ? (
+                            <p className="text-sm text-slate-400 dark:text-slate-500">No components placed</p>
+                          ) : (
+                            <ul className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                              {board.poolGroups.map((pg) => (
+                                <li
+                                  key={pg.poolKey}
+                                  className="py-2 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 text-sm"
+                                >
+                                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                    <span className="font-medium text-slate-800 dark:text-slate-200">{pg.poolLabel}</span>
+                                    <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                                      (
+                                      {pg.byRarity.map((r, idx) => (
+                                        <span key={r.rarityKey}>
+                                          {idx > 0 && ', '}
+                                          <span className={`font-semibold ${RARITY_TEXT_CLASS[r.rarityKey]}`}>
+                                            {r.count}× {r.rarityLabel}
+                                          </span>
+                                        </span>
+                                      ))}
+                                      )
+                                    </span>
+                                  </div>
+                                  <span className="font-mono tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                                    +{formatPct(pg.rawPct)}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
               </>
