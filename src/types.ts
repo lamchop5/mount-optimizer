@@ -167,5 +167,7 @@ export interface ProfileAnalysis {
   damage_pools: ProfileDamagePoolRow[];
   mounts: ProfileMountStats[];
   universal_module: ProfileUniversalModule;
+  sio_multiplier_score?: number | null;
+  sio_baseline_multiplier_score?: number | null;
   raw_config?: Record<string, unknown>;
 }

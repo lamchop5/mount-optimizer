@@ -2,24 +2,21 @@ import { useMemo, useState } from 'react';
 import { ArrowRight, ChevronRight, Cpu, Download } from 'lucide-react';
 import {
   COMPONENT_RARITIES,
+  RARITY_TEXT_CLASS,
   type ComponentInventoryMap,
   type ComponentRarityKey,
 } from '../data/mountComponents';
 import type { ProfileAnalysis } from '../types';
+import {
+  computeSioMultiplierScoreForBoards,
+  formatSioMultiplierScore,
+} from '../utils/clientProfileAnalyzer';
 import {
   optimizeMountBoards,
   optimizeMountBoardsWithRefining,
 } from '../utils/mountOptimizer';
 import { MountIcon } from './MountIcon';
 import { SioShareLinkBar } from './SioShareLinkBar';
-
-const RARITY_TEXT_CLASS: Record<ComponentRarityKey, string> = {
-  red: 'text-rose-600 dark:text-rose-400',
-  yellowPlus: 'text-amber-500 dark:text-amber-300',
-  yellow: 'text-amber-600 dark:text-amber-400',
-  purplePlus: 'text-violet-500 dark:text-violet-300',
-  purple: 'text-violet-600 dark:text-violet-400',
-};
 
 interface MountBoardOptimizerProps {
   analysis: ProfileAnalysis | null;
@@ -28,13 +25,6 @@ interface MountBoardOptimizerProps {
 
 function formatPct(val: number): string {
   return `${Number.isInteger(val) ? val : val.toFixed(2).replace(/\.?0+$/, '')}%`;
-}
-
-function formatScore(val: number): string {
-  return `${val.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}×`;
 }
 
 export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizerProps) {
@@ -68,6 +58,16 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
       maxRefinements: parsedMaxRefinements,
     });
   }, [analysis, inventory, refinableRarities, parsedMaxRefinements, refiningOpen]);
+
+  const optimizedSioMultiplier = useMemo(() => {
+    if (!analysis || !result) return null;
+    return computeSioMultiplierScoreForBoards(analysis, result.boards);
+  }, [analysis, result]);
+
+  const refinedSioMultiplier = useMemo(() => {
+    if (!analysis || !refinedResult) return null;
+    return computeSioMultiplierScoreForBoards(analysis, refinedResult.boards);
+  }, [analysis, refinedResult]);
 
   function handleExportCsv() {
     if (!result) return;
@@ -137,41 +137,29 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
     URL.revokeObjectURL(url);
   }
 
-  const vsBaselinePct =
-    result && result.baselineScore.score > 0
-      ? ((result.optimizedScore.score - result.baselineScore.score) /
-          result.baselineScore.score) *
-        100
-      : 0;
-
-  const vsImportedPct =
-    result && result.importedResultScore.score > 0
-      ? ((result.optimizedScore.score - result.importedResultScore.score) /
-          result.importedResultScore.score) *
-        100
-      : 0;
-
   const remainingTotal = result
     ? result.remainingInventory.reduce((acc, r) => acc + r.totalRemaining, 0)
     : 0;
 
-  const refinedVsUnrefinedPct =
-    refinedResult && refinedResult.unrefinedScore.score > 0
-      ? ((refinedResult.optimizedScore.score - refinedResult.unrefinedScore.score) /
-          refinedResult.unrefinedScore.score) *
-        100
-      : 0;
-
-  const refinedVsBaselinePct =
-    refinedResult && refinedResult.baselineScore.score > 0
-      ? ((refinedResult.optimizedScore.score - refinedResult.baselineScore.score) /
-          refinedResult.baselineScore.score) *
-        100
-      : 0;
-
   const refinedRemainingTotal = refinedResult
     ? refinedResult.remainingInventory.reduce((acc, r) => acc + r.totalRemaining, 0)
     : 0;
+
+  const sioVsImportedPct =
+    optimizedSioMultiplier != null &&
+    analysis?.sio_multiplier_score != null &&
+    analysis.sio_multiplier_score > 0
+      ? ((optimizedSioMultiplier - analysis.sio_multiplier_score) /
+          analysis.sio_multiplier_score) *
+        100
+      : null;
+
+  const refinedSioVsCurrentPct =
+    refinedSioMultiplier != null &&
+    optimizedSioMultiplier != null &&
+    optimizedSioMultiplier > 0
+      ? ((refinedSioMultiplier - optimizedSioMultiplier) / optimizedSioMultiplier) * 100
+      : null;
 
   return (
     <section id="board-optimizer" className="pt-12 border-t border-slate-200 dark:border-slate-800 space-y-6">
@@ -232,57 +220,50 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
           )}
 
           {/* Score Comparison Summary */}
-          <div className="bg-slate-200 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden shadow-sm">
-            <div className="bg-white dark:bg-slate-900 p-4">
-              <div className="text-sm font-medium text-slate-500 dark:text-slate-400">Baseline (No Mounts)</div>
-              <div className="mt-1 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-200 break-words">
-                {formatScore(result.baselineScore.score)}
+          {optimizedSioMultiplier != null && (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
+              <div className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                sio-tools Multiplier
               </div>
-              <div className="mt-1 text-sm text-slate-500">
-                Adjusted pools before components
-              </div>
-            </div>
-
-            <div className="bg-white dark:bg-slate-900 p-4">
-              <div className="text-sm font-medium text-slate-500 dark:text-slate-400">Imported Profile Score</div>
-              <div className="mt-1 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-200 break-words">
-                {formatScore(result.importedResultScore.score)}
-              </div>
-              <div className="mt-1 text-sm text-slate-500">
-                Using boards in imported URL
-              </div>
-            </div>
-
-            <div className="bg-white dark:bg-slate-900 p-4">
-              <div className="text-sm font-medium text-slate-500 dark:text-slate-400">Optimized Score</div>
-              <div className="mt-1 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-sky-600 dark:text-sky-400 break-words">
-                {formatScore(result.optimizedScore.score)}
-              </div>
-              <div className="mt-1 text-sm font-mono tabular-nums text-slate-600 dark:text-slate-400">
-                <span className="text-sky-600 dark:text-sky-400 font-medium">
-                  +{vsBaselinePct.toFixed(1)}% vs base
-                </span>
-                {' · '}
-                <span className={vsImportedPct >= 0 ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-amber-600 dark:text-amber-400 font-medium'}>
-                  {vsImportedPct >= 0 ? '+' : ''}
-                  {vsImportedPct.toFixed(1)}% vs imported
-                </span>
-              </div>
-            </div>
-
-            <div className="bg-white dark:bg-slate-900 p-4">
-              <div className="text-sm font-medium text-slate-500 dark:text-slate-400">Board Slots Populated</div>
-              <div className="mt-1 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                {result.totalSlotsUsed}{' '}
-                <span className="text-lg font-normal text-slate-400 dark:text-slate-500">
-                  / {result.totalEnabledCapacity}
-                </span>
-              </div>
-              <div className="mt-1 text-sm text-slate-500 tabular-nums">
-                {result.totalSlotsCapacity} total slots across {result.boards.length} boards
+              <div className="mt-2.5 flex flex-wrap items-end gap-x-3.5 gap-y-2">
+                {analysis?.sio_multiplier_score != null && (
+                  <>
+                    <div className="flex flex-col">
+                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                        Imported
+                      </span>
+                      <span className="mt-0.5 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                        {formatSioMultiplierScore(analysis.sio_multiplier_score)}
+                      </span>
+                    </div>
+                    <span className="text-xl sm:text-2xl font-mono text-slate-400 dark:text-slate-500 pb-0.5">
+                      -&gt;
+                    </span>
+                  </>
+                )}
+                <div className="flex flex-col">
+                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    Optimized
+                  </span>
+                  <span className="mt-0.5 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-sky-600 dark:text-sky-400">
+                    {formatSioMultiplierScore(optimizedSioMultiplier)}
+                  </span>
+                </div>
+                {sioVsImportedPct != null && (
+                  <span
+                    className={`text-lg sm:text-xl font-bold font-mono tabular-nums pb-0.5 ${
+                      sioVsImportedPct >= 0
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-amber-600 dark:text-amber-400'
+                    }`}
+                  >
+                    {sioVsImportedPct >= 0 ? '+' : ''}
+                    {sioVsImportedPct.toFixed(1)}%
+                  </span>
+                )}
               </div>
             </div>
-          </div>
+          )}
 
           {analysis && (
             <SioShareLinkBar
@@ -643,62 +624,50 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
               </div>
 
               {/* Refining Score Summary */}
-              <div className="bg-slate-200 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl grid grid-cols-1 sm:grid-cols-3 gap-px overflow-hidden shadow-sm">
-                <div className="bg-white dark:bg-slate-900 p-4">
+              {refinedSioMultiplier != null && (
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
                   <div className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                    Current Inventory Optimal
+                    sio-tools Multiplier
                   </div>
-                  <div className="mt-1 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-200 break-words">
-                    {formatScore(refinedResult.unrefinedScore.score)}
-                  </div>
-                  <div className="mt-1 text-sm text-slate-500">Before refining pools</div>
-                </div>
-
-                <div className="bg-white dark:bg-slate-900 p-4">
-                  <div className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                    Refined Optimal Score
-                  </div>
-                  <div className="mt-1 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-sky-600 dark:text-sky-400 break-words">
-                    {formatScore(refinedResult.optimizedScore.score)}
-                  </div>
-                  <div className="mt-1 text-sm font-mono tabular-nums text-slate-600 dark:text-slate-400">
-                    <span className="text-emerald-600 dark:text-emerald-400 font-medium">
-                      {refinedVsUnrefinedPct >= 0 ? '+' : ''}
-                      {refinedVsUnrefinedPct.toFixed(1)}% vs current
-                    </span>
-                    {' · '}
-                    <span className="text-sky-600 dark:text-sky-400 font-medium">
-                      +{refinedVsBaselinePct.toFixed(1)}% vs base
-                    </span>
-                  </div>
-                </div>
-
-                <div className="bg-white dark:bg-slate-900 p-4">
-                  <div className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                    Components to Refine
-                  </div>
-                  <div className="mt-1 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                    {refinedResult.totalRefinements}
-                    {refinedResult.maxRefinements !== null && (
-                      <span className="text-lg font-normal text-slate-400 dark:text-slate-500">
-                        {' '}
-                        / {refinedResult.maxRefinements}
+                  <div className="mt-2.5 flex flex-wrap items-end gap-x-3.5 gap-y-2">
+                    {optimizedSioMultiplier != null && (
+                      <>
+                        <div className="flex flex-col">
+                          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                            Optimized
+                          </span>
+                          <span className="mt-0.5 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                            {formatSioMultiplierScore(optimizedSioMultiplier)}
+                          </span>
+                        </div>
+                        <span className="text-xl sm:text-2xl font-mono text-slate-400 dark:text-slate-500 pb-0.5">
+                          -&gt;
+                        </span>
+                      </>
+                    )}
+                    <div className="flex flex-col">
+                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                        Refined
+                      </span>
+                      <span className="mt-0.5 text-2xl sm:text-3xl font-bold font-mono tabular-nums text-sky-600 dark:text-sky-400">
+                        {formatSioMultiplierScore(refinedSioMultiplier)}
+                      </span>
+                    </div>
+                    {refinedSioVsCurrentPct != null && (
+                      <span
+                        className={`text-lg sm:text-xl font-bold font-mono tabular-nums pb-0.5 ${
+                          refinedSioVsCurrentPct >= 0
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-amber-600 dark:text-amber-400'
+                        }`}
+                      >
+                        {refinedSioVsCurrentPct >= 0 ? '+' : ''}
+                        {refinedSioVsCurrentPct.toFixed(1)}%
                       </span>
                     )}
                   </div>
-                  <div className="mt-1 text-sm text-slate-500 tabular-nums">
-                    {refinedResult.totalRefinements === 0
-                      ? refinedResult.maxRefinements === 0
-                        ? 'Refining limit set to 0'
-                        : Object.values(refinedResult.refinableRarities).every((v) => !v)
-                          ? 'All rarities disabled for refining'
-                          : 'Already at optimal pool mix'
-                      : `across ${refinedResult.refinements.length} pool ${
-                          refinedResult.refinements.length === 1 ? 'change' : 'changes'
-                        }`}
-                  </div>
                 </div>
-              </div>
+              )}
 
               {analysis && (
                 <SioShareLinkBar

@@ -413,6 +413,15 @@ export async function analyzeProfileClient(
       entered_stats: umEntered,
       effective_stats: umEffective,
     },
+    sio_multiplier_score:
+      typeof withMounts.multiplier === 'number' && Number.isFinite(withMounts.multiplier)
+        ? withMounts.multiplier
+        : null,
+    sio_baseline_multiplier_score:
+      typeof withoutPerMountAndModuleStats.multiplier === 'number' &&
+      Number.isFinite(withoutPerMountAndModuleStats.multiplier)
+        ? withoutPerMountAndModuleStats.multiplier
+        : null,
     raw_config: config,
   };
 }
@@ -548,11 +557,69 @@ const MOUNT_STAT_KEYS = [
   'weakened',
 ] as const;
 
-export async function buildOptimizedSioToolsUrl(
+const SIO_SI_UNITS: ReadonlyArray<{ value: number; symbol: string }> = [
+  { value: 1e30, symbol: 'N' },
+  { value: 1e27, symbol: 'O' },
+  { value: 1e24, symbol: 'Sp' },
+  { value: 1e21, symbol: 'Sx' },
+  { value: 1e18, symbol: 'Qi' },
+  { value: 1e15, symbol: 'Q' },
+  { value: 1e12, symbol: 'T' },
+  { value: 1e9, symbol: 'B' },
+  { value: 1e6, symbol: 'M' },
+  { value: 1e3, symbol: 'K' },
+];
+
+export function formatSioMultiplierScore(val: number | null | undefined): string {
+  if (val == null || !Number.isFinite(val)) return '—';
+  if (val === 0) return '0';
+  const abs = Math.abs(val);
+  if (abs < 1e3) {
+    return new Intl.NumberFormat('en-US', {
+      useGrouping: true,
+      maximumFractionDigits: 2,
+    }).format(val);
+  }
+  for (const unit of SIO_SI_UNITS) {
+    if (abs >= unit.value) {
+      const scaled = val / unit.value;
+      return (
+        new Intl.NumberFormat('en-US', {
+          useGrouping: false,
+          maximumFractionDigits: 2,
+        }).format(scaled) + unit.symbol
+      );
+    }
+  }
+  return String(val);
+}
+
+export function formatShortMultiplier(val: number | null | undefined): string {
+  if (val == null || !Number.isFinite(val)) return '—';
+  const abs = Math.abs(val);
+  if (abs < 1e3) {
+    return `${val.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}×`;
+  }
+  for (const unit of SIO_SI_UNITS) {
+    if (abs >= unit.value) {
+      const scaled = val / unit.value;
+      return `${new Intl.NumberFormat('en-US', {
+        useGrouping: false,
+        maximumFractionDigits: 2,
+      }).format(scaled)}${unit.symbol}×`;
+    }
+  }
+  return `${val}×`;
+}
+
+function applyBoardsToConfig(
   analysis: ProfileAnalysis,
   boards: OptimizedMountBoard[]
-): Promise<{ raw: string; url: string }> {
-  const { codec, defaults } = getSioEngine();
+): Record<string, unknown> {
+  const { defaults } = getSioEngine();
   const baseConfig = analysis.raw_config ?? defaults.f;
   const cloned = JSON.parse(JSON.stringify(baseConfig)) as Record<string, unknown>;
 
@@ -605,6 +672,32 @@ export async function buildOptimizedSioToolsUrl(
     universalModule: nextUniversal,
   };
 
+  return cloned;
+}
+
+export function computeSioMultiplierScoreForBoards(
+  analysis: ProfileAnalysis,
+  boards: OptimizedMountBoard[]
+): number | null {
+  if (!analysis.raw_config) return null;
+  try {
+    const { calc } = getSioEngine();
+    const cloned = applyBoardsToConfig(analysis, boards);
+    const computed = calc.J(cloned);
+    return typeof computed?.multiplier === 'number' && Number.isFinite(computed.multiplier)
+      ? computed.multiplier
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function buildOptimizedSioToolsUrl(
+  analysis: ProfileAnalysis,
+  boards: OptimizedMountBoard[]
+): Promise<{ raw: string; url: string }> {
+  const { codec } = getSioEngine();
+  const cloned = applyBoardsToConfig(analysis, boards);
   const raw = await codec.f(cloned);
   return { raw, url: `${BASE_URL}/?raw=${raw}` };
 }

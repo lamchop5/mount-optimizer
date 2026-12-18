@@ -4,6 +4,8 @@ import { MountIcon } from './MountIcon';
 import type { ProfileAnalysis } from '../types';
 import {
   analyzeProfileClient,
+  formatShortMultiplier,
+  formatSioMultiplierScore,
   profileAnalysisToCsv,
 } from '../utils/clientProfileAnalyzer';
 import { computeBaseMultiplier } from '../utils/mountOptimizer';
@@ -31,6 +33,7 @@ export function ProfileAnalyzer({
   const [error, setError] = useState<string | null>(null);
   const [inventoryGuideOpen, setInventoryGuideOpen] = useState(false);
   const [workflowOpen, setWorkflowOpen] = useState(false);
+  const [showAnalysisBreakdown] = useState(false);
 
   async function runAnalyze(targetUrl: string) {
     const trimmed = targetUrl.trim();
@@ -278,7 +281,7 @@ export function ProfileAnalyzer({
       )}
 
       {/* Results View */}
-      {analysis && (
+      {analysis && showAnalysisBreakdown && (
         <div className="space-y-6">
           {/* Base Multiplier Score */}
           {baseMultiplier && (
@@ -296,19 +299,30 @@ export function ProfileAnalyzer({
                 <div className="shrink-0">
                   <div className="text-sm font-medium text-slate-500 dark:text-slate-400">Total Base Multiplier</div>
                   <div className="mt-1 text-4xl font-bold font-mono tabular-nums text-slate-900 dark:text-sky-400 tracking-tight">
-                    {baseMultiplier.score.toLocaleString(undefined, {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
-                    ×
+                    {formatShortMultiplier(baseMultiplier.score)}
                   </div>
+                  {analysis.sio_baseline_multiplier_score != null && (
+                    <div className="mt-2 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      sio-tools Multiplier:{' '}
+                      <strong className="font-semibold text-slate-900 dark:text-slate-200">
+                        {formatSioMultiplierScore(analysis.sio_baseline_multiplier_score)}
+                      </strong>
+                      {analysis.sio_multiplier_score != null &&
+                        analysis.sio_multiplier_score !== analysis.sio_baseline_multiplier_score && (
+                          <span className="text-slate-400 dark:text-slate-500">
+                            {' '}
+                            (Imported: {formatSioMultiplierScore(analysis.sio_multiplier_score)})
+                          </span>
+                        )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex-1 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4 lg:border-l lg:border-slate-200 dark:lg:border-slate-800 lg:pl-6">
                   <div>
                     <div className="text-sm font-medium text-slate-500 dark:text-slate-400">Crit</div>
                     <div className="mt-0.5 text-lg font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                      {baseMultiplier.factors.crit.factor.toFixed(2)}×
+                      {formatShortMultiplier(baseMultiplier.factors.crit.factor)}
                     </div>
                     <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                       {formatNum(baseMultiplier.factors.crit.crit_rate_pct)}% rate · {formatNum(baseMultiplier.factors.crit.crit_damage_pct)}% dmg
@@ -318,7 +332,7 @@ export function ProfileAnalyzer({
                   <div>
                     <div className="text-sm font-medium text-slate-500 dark:text-slate-400">Skill Damage</div>
                     <div className="mt-0.5 text-lg font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                      {baseMultiplier.factors.skill_damage.factor.toFixed(2)}×
+                      {formatShortMultiplier(baseMultiplier.factors.skill_damage.factor)}
                     </div>
                     <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                       +{formatNum(baseMultiplier.factors.skill_damage.pool_pct)}%
@@ -328,7 +342,7 @@ export function ProfileAnalyzer({
                   <div>
                     <div className="text-sm font-medium text-slate-500 dark:text-slate-400">Shield Damage</div>
                     <div className="mt-0.5 text-lg font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                      {baseMultiplier.factors.shield_damage.factor.toFixed(2)}×
+                      {formatShortMultiplier(baseMultiplier.factors.shield_damage.factor)}
                     </div>
                     <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                       +{formatNum(baseMultiplier.factors.shield_damage.pool_pct)}%
@@ -338,7 +352,7 @@ export function ProfileAnalyzer({
                   <div>
                     <div className="text-sm font-medium text-slate-500 dark:text-slate-400">Lac + Divine Fire</div>
                     <div className="mt-0.5 text-lg font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                      {baseMultiplier.factors.laceration_and_divine_fire.factor.toFixed(2)}×
+                      {formatShortMultiplier(baseMultiplier.factors.laceration_and_divine_fire.factor)}
                     </div>
                     <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                       {formatNum(baseMultiplier.factors.laceration_and_divine_fire.laceration_pct)}% +{' '}
@@ -350,7 +364,7 @@ export function ProfileAnalyzer({
                   <div>
                     <div className="text-sm font-medium text-slate-500 dark:text-slate-400">Damage to Bosses</div>
                     <div className="mt-0.5 text-lg font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                      {baseMultiplier.factors.damage_to_bosses.factor.toFixed(2)}×
+                      {formatShortMultiplier(baseMultiplier.factors.damage_to_bosses.factor)}
                     </div>
                     <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                       +{formatNum(baseMultiplier.factors.damage_to_bosses.pool_pct)}%
@@ -360,7 +374,7 @@ export function ProfileAnalyzer({
                   <div>
                     <div className="text-sm font-medium text-slate-500 dark:text-slate-400">Elemental</div>
                     <div className="mt-0.5 text-lg font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                      {baseMultiplier.factors.elemental.factor.toFixed(2)}×
+                      {formatShortMultiplier(baseMultiplier.factors.elemental.factor)}
                     </div>
                     <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                       {formatNum(baseMultiplier.factors.elemental.chilled_pct)}%+

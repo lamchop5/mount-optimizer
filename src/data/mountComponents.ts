@@ -9,12 +9,20 @@ export interface RarityDef {
   textClass: string;
 }
 
+export const RARITY_TEXT_CLASS: Record<ComponentRarityKey, string> = {
+  red: 'text-rose-600 dark:text-rose-400',
+  yellowPlus: 'text-orange-600 dark:text-orange-400',
+  yellow: 'text-yellow-600 dark:text-yellow-300',
+  purplePlus: 'text-fuchsia-600 dark:text-fuchsia-300',
+  purple: 'text-indigo-700 dark:text-indigo-400',
+};
+
 export const COMPONENT_RARITIES: RarityDef[] = [
-  { key: 'red', label: 'Red', tierName: 'Legend', textClass: 'text-rose-400 dark:text-rose-400' },
-  { key: 'yellowPlus', label: 'Yellow+', tierName: 'Epic+', textClass: 'text-amber-300 dark:text-amber-300' },
-  { key: 'yellow', label: 'Yellow', tierName: 'Epic', textClass: 'text-amber-400 dark:text-amber-400' },
-  { key: 'purplePlus', label: 'Purple+', tierName: 'Excellent+', textClass: 'text-violet-300 dark:text-violet-300' },
-  { key: 'purple', label: 'Purple', tierName: 'Excellent', textClass: 'text-violet-400 dark:text-violet-400' },
+  { key: 'red', label: 'Red', tierName: 'Legend', textClass: RARITY_TEXT_CLASS.red },
+  { key: 'yellowPlus', label: 'Yellow+', tierName: 'Epic+', textClass: RARITY_TEXT_CLASS.yellowPlus },
+  { key: 'yellow', label: 'Yellow', tierName: 'Epic', textClass: RARITY_TEXT_CLASS.yellow },
+  { key: 'purplePlus', label: 'Purple+', tierName: 'Excellent+', textClass: RARITY_TEXT_CLASS.purplePlus },
+  { key: 'purple', label: 'Purple', tierName: 'Excellent', textClass: RARITY_TEXT_CLASS.purple },
 ];
 
 export interface PoolDef {
