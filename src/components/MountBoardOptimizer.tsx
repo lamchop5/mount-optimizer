@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, ChevronRight, Cpu, Download } from 'lucide-react';
+import { ArrowRight, ChevronRight, Cpu } from 'lucide-react';
 import {
   COMPONENT_RARITIES,
   RARITY_TEXT_CLASS,
@@ -27,13 +27,17 @@ function formatPct(val: number): string {
   return `${Number.isInteger(val) ? val : val.toFixed(2).replace(/\.?0+$/, '')}%`;
 }
 
+const REFINABLE_RARITIES = COMPONENT_RARITIES.filter(
+  (rar) => rar.key === 'red' || rar.key === 'yellowPlus' || rar.key === 'yellow'
+);
+
 export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizerProps) {
   const [refinableRarities, setRefinableRarities] = useState<Record<ComponentRarityKey, boolean>>({
     red: true,
     yellowPlus: true,
-    yellow: true,
-    purplePlus: true,
-    purple: true,
+    yellow: false,
+    purplePlus: false,
+    purple: false,
   });
   const [refiningOpen, setRefiningOpen] = useState(false);
   const [maxRefinementsInput, setMaxRefinementsInput] = useState('');
@@ -68,74 +72,6 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
     if (!analysis || !refinedResult) return null;
     return computeSioMultiplierScoreForBoards(analysis, refinedResult.boards);
   }, [analysis, refinedResult]);
-
-  function handleExportCsv() {
-    if (!result) return;
-    const lines: string[] = [
-      'Section,Mount / Pool,Details,Raw (%),Effective (%),Slots / Projected Total (%)',
-    ];
-
-    for (const b of result.boards) {
-      if (b.poolGroups.length === 0) {
-        lines.push(
-          [
-            'Mount Board',
-            `"${b.name}"`,
-            `"${b.includedInOptimization ? 'Empty' : 'Disabled (0% sync)'}"`,
-            0,
-            0,
-            `"${b.usedSlots}/${b.capacity}"`,
-          ].join(',')
-        );
-      } else {
-        for (const pg of b.poolGroups) {
-          const breakdown = pg.byRarity.map((r) => `${r.count}x ${r.rarityLabel}`).join(' + ');
-          lines.push(
-            [
-              'Mount Board',
-              `"${b.name}"`,
-              `"${pg.poolLabel}: ${breakdown}"`,
-              pg.rawPct,
-              pg.effectivePct,
-              `"${b.usedSlots}/${b.capacity}"`,
-            ].join(',')
-          );
-        }
-      }
-    }
-
-    for (const p of result.projectedPools) {
-      lines.push(
-        [
-          'Projected Pool',
-          `"${p.label}"`,
-          `"Baseline ${p.baselineAdjusted}%"`,
-          p.optimizedMountRaw,
-          p.optimizedMountEffective,
-          p.projectedTotal,
-        ].join(',')
-      );
-    }
-
-    lines.push(
-      [
-        'Score Summary',
-        'Optimized Base Multiplier Score',
-        `"Baseline ${result.baselineScore.score}x | Imported ${result.importedResultScore.score}x"`,
-        '',
-        '',
-        result.optimizedScore.score,
-      ].join(',')
-    );
-
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'optimized_mount_boards.csv';
-    a.click();
-    URL.revokeObjectURL(url);
-  }
 
   const remainingTotal = result
     ? result.remainingInventory.reduce((acc, r) => acc + r.totalRemaining, 0)
@@ -174,20 +110,6 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
             24, Hoverboard 18, Scooter 14 slots) weighted by sync rate.
           </p>
         </div>
-
-        {result && (
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              disabled={result.totalSlotsUsed === 0}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
-            >
-              <Download className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-              Export Optimized CSV
-            </button>
-          </div>
-        )}
       </div>
 
       {!analysis && (
@@ -527,8 +449,8 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
                             red: true,
                             yellowPlus: true,
                             yellow: true,
-                            purplePlus: true,
-                            purple: true,
+                            purplePlus: false,
+                            purple: false,
                           })
                         }
                         className="text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
@@ -555,7 +477,7 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {COMPONENT_RARITIES.map((rar) => {
+                    {REFINABLE_RARITIES.map((rar) => {
                       const enabled = refinableRarities[rar.key];
                       return (
                         <label

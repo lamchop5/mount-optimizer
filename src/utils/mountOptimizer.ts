@@ -941,9 +941,9 @@ export function optimizeMountBoardsWithRefining(
   const refinableRarities: Record<ComponentRarityKey, boolean> = {
     red: options.refinableRarities?.red ?? true,
     yellowPlus: options.refinableRarities?.yellowPlus ?? true,
-    yellow: options.refinableRarities?.yellow ?? true,
-    purplePlus: options.refinableRarities?.purplePlus ?? true,
-    purple: options.refinableRarities?.purple ?? true,
+    yellow: options.refinableRarities?.yellow ?? false,
+    purplePlus: false,
+    purple: false,
   };
   const maxRef: number | null =
     options.maxRefinements != null && Number.isFinite(options.maxRefinements)

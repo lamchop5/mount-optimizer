@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, ChevronRight, Download, Link2, Loader2 } from 'lucide-react';
+import { AlertTriangle, ChevronRight, Link2, Loader2 } from 'lucide-react';
 import { MountIcon } from './MountIcon';
 import type { ProfileAnalysis } from '../types';
 import {
   analyzeProfileClient,
   formatShortMultiplier,
   formatSioMultiplierScore,
-  profileAnalysisToCsv,
 } from '../utils/clientProfileAnalyzer';
 import { computeBaseMultiplier } from '../utils/mountOptimizer';
 import shareButtonGuideImg from '../assets/images/sio_share_button_crop.png';
@@ -60,39 +59,6 @@ export function ProfileAnalyzer({
     return computeBaseMultiplier(analysis.damage_pools);
   }, [analysis]);
 
-  function handleDownloadProfileJson() {
-    if (!analysis) return;
-    const { raw_config: _rawConfig, ...exportableAnalysis } = analysis;
-    const payload = {
-      ...exportableAnalysis,
-      include_universal_module: true,
-      base_multiplier: baseMultiplier ?? analysis.base_multiplier,
-      damage_pools: analysis.damage_pools.map((row) => ({
-        ...row,
-        adjusted_value: row.adjusted_with_universal_module,
-      })),
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'sio_profile_damage_pools.json';
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  function handleDownloadProfileCsv() {
-    if (!analysis) return;
-    const csvText = profileAnalysisToCsv(analysis, baseMultiplier);
-    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'sio_profile_damage_pools.csv';
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
   return (
     <section id="profile-analyzer" className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
@@ -104,33 +70,9 @@ export function ProfileAnalyzer({
             Import Profile
           </h1>
           <p className="mt-2 text-lg text-slate-600 dark:text-slate-400 max-w-3xl leading-relaxed">
-            Share a <span className="font-mono text-base text-sky-600 dark:text-sky-400">sio-tools.exp0.dev</span> profile URL to extract mount specific damage pools for the optimizer to use for component allocation analysis.{' '}
-            <strong className="font-semibold text-slate-800 dark:text-slate-200">
-              The multiplier gains from this app do not take into account non-mount pools. The comparison is only for mount specific damage pools.
-            </strong>
+            Share a <span className="font-mono text-base text-sky-600 dark:text-sky-400">sio-tools.exp0.dev</span> profile URL to run the mount component optimizer.
           </p>
         </div>
-
-        {analysis && (
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleDownloadProfileJson}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
-            >
-              <Download className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-              Export Profile JSON
-            </button>
-            <button
-              type="button"
-              onClick={handleDownloadProfileCsv}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
-            >
-              <Download className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-              Export Profile CSV
-            </button>
-          </div>
-        )}
       </div>
 
       {/* URL Input Form */}

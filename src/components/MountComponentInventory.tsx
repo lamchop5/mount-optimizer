@@ -284,14 +284,6 @@ export function MountComponentInventory({
           />
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
-          >
-            <Upload className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-            Import Inventory
-          </button>
-          <button
-            type="button"
             onClick={handleCopyShareLink}
             disabled={summary.grandUnits === 0}
             className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
@@ -307,6 +299,14 @@ export function MountComponentInventory({
                 Share Link
               </>
             )}
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
+          >
+            <Upload className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+            Import Inventory
           </button>
           <button
             type="button"
