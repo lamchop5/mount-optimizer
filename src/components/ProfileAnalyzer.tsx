@@ -98,7 +98,7 @@ export function ProfileAnalyzer({
             className="font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-tight"
             style={{ fontSize: 'clamp(2rem, 3.2vw, 2.75rem)', textWrap: 'balance' }}
           >
-            Profile Damage Pool Analyzer
+            Import Profile
           </h1>
           <p className="mt-2 text-lg text-slate-600 dark:text-slate-400 max-w-3xl leading-relaxed">
             Share a <span className="font-mono text-base text-sky-600 dark:text-sky-400">sio-tools.exp0.dev</span> profile URL to extract mount specific damage pools for the optimizer to use for component allocation analysis.{' '}

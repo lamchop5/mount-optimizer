@@ -181,7 +181,7 @@ export default function App() {
               href="#top"
               className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 hover:text-sky-600 dark:hover:text-sky-400 transition-colors"
             >
-              SIO Profile Analyzer
+              Mount Components Optimizer
             </a>
             <span className="hidden sm:inline-block text-xs font-mono tracking-wider px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sky-600 dark:text-sky-400 font-semibold uppercase">
               {isDark ? 'Dark Theme' : 'Light Theme'}
