@@ -1,25 +1,57 @@
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { AlertTriangle, Check, ChevronRight, Download, Link2, Minus, Plus, RotateCcw, Upload } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  ChevronRight,
+  Download,
+  Link2,
+  Minus,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import {
   COMPONENT_RARITIES,
   MOUNT_DAMAGE_POOLS,
+  countInventoryUnits,
   createEmptyInventory,
   encodeInventoryParam,
   parseInventoryJson,
   type ComponentInventoryMap,
   type ComponentRarityKey,
+  type InventoryProfile,
 } from '../data/mountComponents';
 
 interface MountComponentInventoryProps {
   inventory: ComponentInventoryMap;
+  profiles: InventoryProfile[];
+  activeProfileId: string;
   onChange: (next: ComponentInventoryMap) => void;
+  onSelectProfile: (profileId: string) => void;
+  onCreateProfile: () => void;
+  onRenameProfile: (profileId: string, nextName: string) => void;
+  onDeleteProfile: (profileId: string) => void;
 }
 
-export function MountComponentInventory({ inventory, onChange }: MountComponentInventoryProps) {
+export function MountComponentInventory({
+  inventory,
+  profiles,
+  activeProfileId,
+  onChange,
+  onSelectProfile,
+  onCreateProfile,
+  onRenameProfile,
+  onDeleteProfile,
+}: MountComponentInventoryProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
   const [fallbackShareUrl, setFallbackShareUrl] = useState<string | null>(null);
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
   const [isOpen, setIsOpen] = useState<boolean>(() => {
     for (const pool of MOUNT_DAMAGE_POOLS) {
       const counts = inventory[pool.key];
@@ -156,6 +188,40 @@ export function MountComponentInventory({ inventory, onChange }: MountComponentI
     }
   }
 
+  const activeProfile = profiles.find((p) => p.id === activeProfileId) ?? profiles[0];
+
+  function startRename() {
+    setRenameDraft(activeProfile?.name ?? '');
+    setIsRenaming(true);
+  }
+
+  function commitRename() {
+    if (activeProfile && renameDraft.trim()) {
+      onRenameProfile(activeProfile.id, renameDraft);
+    }
+    setIsRenaming(false);
+  }
+
+  function handleSelectChange(nextId: string) {
+    setIsRenaming(false);
+    setFallbackShareUrl(null);
+    onSelectProfile(nextId);
+  }
+
+  function handleCreateClick() {
+    setIsRenaming(false);
+    setFallbackShareUrl(null);
+    setIsOpen(true);
+    onCreateProfile();
+  }
+
+  function handleDeleteClick() {
+    if (!activeProfile || profiles.length <= 1) return;
+    setIsRenaming(false);
+    setFallbackShareUrl(null);
+    onDeleteProfile(activeProfile.id);
+  }
+
   return (
     <section id="component-inventory" className="pt-12 border-t border-slate-200 dark:border-slate-800 space-y-5">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
@@ -255,6 +321,103 @@ export function MountComponentInventory({ inventory, onChange }: MountComponentI
             Clear All
           </button>
         </div>
+      </div>
+
+      {/* Inventory Profile Switcher Bar */}
+      <div className="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0 flex-1">
+          <label
+            htmlFor="inventory-profile-select"
+            className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 shrink-0"
+          >
+            Active Inventory
+          </label>
+
+          {isRenaming ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                commitRename();
+              }}
+              className="flex flex-wrap items-center gap-1.5 flex-1 min-w-[200px]"
+            >
+              <input
+                type="text"
+                value={renameDraft}
+                onChange={(e) => setRenameDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setIsRenaming(false);
+                }}
+                maxLength={40}
+                autoFocus
+                aria-label="Inventory name"
+                className="px-2.5 py-1.5 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 min-w-[180px]"
+              />
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white dark:text-slate-950 bg-slate-900 dark:bg-sky-400 rounded-lg hover:bg-slate-800 dark:hover:bg-sky-300 transition-colors cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5" />
+                Save
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsRenaming(false)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                Cancel
+              </button>
+            </form>
+          ) : (
+            <select
+              id="inventory-profile-select"
+              value={activeProfileId}
+              onChange={(e) => handleSelectChange(e.target.value)}
+              className="px-3 py-1.5 text-sm font-medium bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 min-w-[210px] max-w-full cursor-pointer"
+            >
+              {profiles.map((p) => {
+                const units = countInventoryUnits(p.inventory);
+                return (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({units} {units === 1 ? 'unit' : 'units'})
+                  </option>
+                );
+              })}
+            </select>
+          )}
+        </div>
+
+        {!isRenaming && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={startRename}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+              Rename
+            </button>
+            <button
+              type="button"
+              onClick={handleCreateClick}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+              New Inventory
+            </button>
+            {profiles.length > 1 && (
+              <button
+                type="button"
+                onClick={handleDeleteClick}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium text-rose-700 dark:text-rose-400 bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 rounded-lg hover:bg-rose-100 dark:hover:bg-rose-900/40 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {fallbackShareUrl && (

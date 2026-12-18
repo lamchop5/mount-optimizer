@@ -163,3 +163,117 @@ export function decodeInventoryParam(param: string): ComponentInventoryMap | nul
 
   return next;
 }
+
+export const INVENTORY_PROFILES_STORAGE_KEY = 'sio_mount_component_inventories_v1';
+
+export interface InventoryProfile {
+  id: string;
+  name: string;
+  inventory: ComponentInventoryMap;
+}
+
+export interface InventoryProfilesStore {
+  activeId: string;
+  profiles: InventoryProfile[];
+}
+
+export function countInventoryUnits(inventory: ComponentInventoryMap): number {
+  let total = 0;
+  for (const pool of MOUNT_DAMAGE_POOLS) {
+    const counts = inventory[pool.key];
+    if (!counts) continue;
+    for (const r of COMPONENT_RARITIES) {
+      total += Math.max(0, Math.floor(counts[r.key] ?? 0));
+    }
+  }
+  return total;
+}
+
+export function createInventoryProfileId(prefix = 'inv'): string {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function createUniqueProfileName(existing: InventoryProfile[], baseName: string): string {
+  const taken = new Set(existing.map((p) => p.name.trim().toLowerCase()));
+  if (!taken.has(baseName.trim().toLowerCase())) {
+    return baseName;
+  }
+  let idx = 2;
+  while (taken.has(`${baseName} ${idx}`.toLowerCase())) {
+    idx += 1;
+  }
+  return `${baseName} ${idx}`;
+}
+
+export function loadInventoryProfilesStore(): InventoryProfilesStore {
+  const fallbackProfile: InventoryProfile = {
+    id: 'default',
+    name: 'My Inventory',
+    inventory: loadSavedInventory(),
+  };
+
+  try {
+    const raw = localStorage.getItem(INVENTORY_PROFILES_STORAGE_KEY);
+    if (!raw) {
+      return { activeId: fallbackProfile.id, profiles: [fallbackProfile] };
+    }
+    const parsed = JSON.parse(raw) as Partial<InventoryProfilesStore> | null;
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.profiles)) {
+      return { activeId: fallbackProfile.id, profiles: [fallbackProfile] };
+    }
+
+    const profiles: InventoryProfile[] = [];
+    for (const entry of parsed.profiles) {
+      if (!entry || typeof entry !== 'object') continue;
+      const id = typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim() : createInventoryProfileId();
+      const name = typeof entry.name === 'string' && entry.name.trim() ? entry.name.trim().slice(0, 40) : 'Inventory';
+      let inv = createEmptyInventory();
+      try {
+        inv = parseInventoryJson(entry.inventory);
+      } catch {
+        inv = createEmptyInventory();
+      }
+      profiles.push({ id, name, inventory: inv });
+    }
+
+    if (profiles.length === 0) {
+      return { activeId: fallbackProfile.id, profiles: [fallbackProfile] };
+    }
+
+    const activeId =
+      typeof parsed.activeId === 'string' && profiles.some((p) => p.id === parsed.activeId)
+        ? parsed.activeId
+        : profiles[0].id;
+
+    return { activeId, profiles };
+  } catch {
+    return { activeId: fallbackProfile.id, profiles: [fallbackProfile] };
+  }
+}
+
+export function applySharedInventoryToStore(
+  store: InventoryProfilesStore,
+  sharedInventory: ComponentInventoryMap
+): InventoryProfilesStore {
+  const encodedTarget = encodeInventoryParam(sharedInventory);
+  const existingMatch = store.profiles.find(
+    (p) => encodeInventoryParam(p.inventory) === encodedTarget
+  );
+  if (existingMatch) {
+    return {
+      ...store,
+      activeId: existingMatch.id,
+    };
+  }
+
+  const sharedProfile: InventoryProfile = {
+    id: createInventoryProfileId('shared'),
+    name: createUniqueProfileName(store.profiles, 'Shared Inventory'),
+    inventory: sharedInventory,
+  };
+
+  return {
+    activeId: sharedProfile.id,
+    profiles: [...store.profiles, sharedProfile],
+  };
+}

@@ -1,32 +1,52 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { MountBoardOptimizer } from './components/MountBoardOptimizer';
 import { MountComponentInventory } from './components/MountComponentInventory';
 import { ProfileAnalyzer } from './components/ProfileAnalyzer';
 import {
-  INVENTORY_STORAGE_KEY,
+  INVENTORY_PROFILES_STORAGE_KEY,
+  applySharedInventoryToStore,
+  createEmptyInventory,
+  createInventoryProfileId,
+  createUniqueProfileName,
   decodeInventoryParam,
-  loadSavedInventory,
+  loadInventoryProfilesStore,
   type ComponentInventoryMap,
+  type InventoryProfilesStore,
 } from './data/mountComponents';
 import type { ProfileAnalysis } from './types';
 
 const THEME_STORAGE_KEY = 'sio_theme_preference_v1';
 
+function clearUrlInvParam() {
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('inv')) {
+      url.searchParams.delete('inv');
+      window.history.replaceState(null, '', url.toString());
+    }
+  } catch {
+    // Ignore history errors
+  }
+}
+
 export default function App() {
   const [analysis, setAnalysis] = useState<ProfileAnalysis | null>(null);
-  const [inventory, setInventory] = useState<ComponentInventoryMap>(() => {
+  const [inventoryStore, setInventoryStore] = useState<InventoryProfilesStore>(() => {
+    const baseStore = loadInventoryProfilesStore();
     try {
       const params = new URLSearchParams(window.location.search);
       const invParam = params.get('inv');
       if (invParam) {
         const decoded = decodeInventoryParam(invParam);
-        if (decoded) return decoded;
+        if (decoded) {
+          return applySharedInventoryToStore(baseStore, decoded);
+        }
       }
     } catch {
-      // Ignore malformed URLs and fall back to saved inventory
+      // Ignore malformed URLs and fall back to saved store
     }
-    return loadSavedInventory();
+    return baseStore;
   });
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
@@ -42,11 +62,11 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(INVENTORY_STORAGE_KEY, JSON.stringify(inventory));
+      localStorage.setItem(INVENTORY_PROFILES_STORAGE_KEY, JSON.stringify(inventoryStore));
     } catch {
       // Ignore storage quota issues
     }
-  }, [inventory]);
+  }, [inventoryStore]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -62,17 +82,65 @@ export default function App() {
     }
   }, [isDark]);
 
-  function handleInventoryChange(next: ComponentInventoryMap) {
-    setInventory(next);
-    try {
-      const url = new URL(window.location.href);
-      if (url.searchParams.has('inv')) {
-        url.searchParams.delete('inv');
-        window.history.replaceState(null, '', url.toString());
-      }
-    } catch {
-      // Ignore history errors
-    }
+  const activeInventory = useMemo(() => {
+    const match = inventoryStore.profiles.find((p) => p.id === inventoryStore.activeId);
+    return match?.inventory ?? inventoryStore.profiles[0]?.inventory ?? createEmptyInventory();
+  }, [inventoryStore]);
+
+  function handleInventoryChange(nextInventory: ComponentInventoryMap) {
+    clearUrlInvParam();
+    setInventoryStore((prev) => ({
+      ...prev,
+      profiles: prev.profiles.map((p) =>
+        p.id === prev.activeId ? { ...p, inventory: nextInventory } : p
+      ),
+    }));
+  }
+
+  function handleSelectProfile(profileId: string) {
+    clearUrlInvParam();
+    setInventoryStore((prev) => {
+      if (!prev.profiles.some((p) => p.id === profileId)) return prev;
+      return { ...prev, activeId: profileId };
+    });
+  }
+
+  function handleCreateProfile() {
+    clearUrlInvParam();
+    setInventoryStore((prev) => {
+      const nextProfile = {
+        id: createInventoryProfileId(),
+        name: createUniqueProfileName(prev.profiles, 'Inventory'),
+        inventory: createEmptyInventory(),
+      };
+      return {
+        activeId: nextProfile.id,
+        profiles: [...prev.profiles, nextProfile],
+      };
+    });
+  }
+
+  function handleRenameProfile(profileId: string, nextName: string) {
+    const trimmed = nextName.trim().slice(0, 40);
+    if (!trimmed) return;
+    setInventoryStore((prev) => ({
+      ...prev,
+      profiles: prev.profiles.map((p) => (p.id === profileId ? { ...p, name: trimmed } : p)),
+    }));
+  }
+
+  function handleDeleteProfile(profileId: string) {
+    clearUrlInvParam();
+    setInventoryStore((prev) => {
+      if (prev.profiles.length <= 1) return prev;
+      const remaining = prev.profiles.filter((p) => p.id !== profileId);
+      const nextActiveId =
+        prev.activeId === profileId ? remaining[0].id : prev.activeId;
+      return {
+        activeId: nextActiveId,
+        profiles: remaining,
+      };
+    });
   }
 
   return (
@@ -137,8 +205,17 @@ export default function App() {
 
       <main className="flex-1 w-full max-w-[1280px] mx-auto px-6 py-10 space-y-12">
         <ProfileAnalyzer analysis={analysis} onAnalysisChange={setAnalysis} />
-        <MountComponentInventory inventory={inventory} onChange={handleInventoryChange} />
-        <MountBoardOptimizer analysis={analysis} inventory={inventory} />
+        <MountComponentInventory
+          inventory={activeInventory}
+          profiles={inventoryStore.profiles}
+          activeProfileId={inventoryStore.activeId}
+          onChange={handleInventoryChange}
+          onSelectProfile={handleSelectProfile}
+          onCreateProfile={handleCreateProfile}
+          onRenameProfile={handleRenameProfile}
+          onDeleteProfile={handleDeleteProfile}
+        />
+        <MountBoardOptimizer analysis={analysis} inventory={activeInventory} />
       </main>
 
       <footer className="border-t border-slate-200 dark:border-slate-800/80 bg-white dark:bg-slate-950/80 mt-12">
