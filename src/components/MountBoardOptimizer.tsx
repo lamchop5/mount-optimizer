@@ -38,7 +38,6 @@ function formatScore(val: number): string {
 }
 
 export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizerProps) {
-  const [includeDisabledMounts, setIncludeDisabledMounts] = useState(false);
   const [refinableRarities, setRefinableRarities] = useState<Record<ComponentRarityKey, boolean>>({
     red: true,
     yellowPlus: true,
@@ -59,19 +58,16 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
 
   const result = useMemo(() => {
     if (!analysis) return null;
-    return optimizeMountBoards(analysis, inventory, {
-      includeDisabledMounts,
-    });
-  }, [analysis, inventory, includeDisabledMounts]);
+    return optimizeMountBoards(analysis, inventory);
+  }, [analysis, inventory]);
 
   const refinedResult = useMemo(() => {
     if (!analysis || !refiningOpen) return null;
     return optimizeMountBoardsWithRefining(analysis, inventory, {
-      includeDisabledMounts,
       refinableRarities,
       maxRefinements: parsedMaxRefinements,
     });
-  }, [analysis, inventory, includeDisabledMounts, refinableRarities, parsedMaxRefinements, refiningOpen]);
+  }, [analysis, inventory, refinableRarities, parsedMaxRefinements, refiningOpen]);
 
   function handleExportCsv() {
     if (!result) return;
@@ -193,16 +189,6 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
 
         {result && (
           <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <label className="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={includeDisabledMounts}
-                onChange={(e) => setIncludeDisabledMounts(e.target.checked)}
-                className="rounded border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-500 focus:ring-sky-500/30"
-              />
-              <span>Include disabled mounts (star sync rate)</span>
-            </label>
-
             <button
               type="button"
               onClick={handleExportCsv}
@@ -355,8 +341,6 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
                                   <span className="text-sky-600 dark:text-sky-400 font-medium">Active</span>
                                 ) : board.enabled ? (
                                   <span className="text-emerald-600 dark:text-emerald-400 font-medium">Enabled</span>
-                                ) : includeDisabledMounts ? (
-                                  <span className="text-amber-600 dark:text-amber-400 font-medium">Included</span>
                                 ) : (
                                   <span className="text-slate-400 dark:text-slate-500">Disabled</span>
                                 )}{' '}
@@ -773,8 +757,6 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
                                       <span className="text-sky-600 dark:text-sky-400 font-medium">Active</span>
                                     ) : board.enabled ? (
                                       <span className="text-emerald-600 dark:text-emerald-400 font-medium">Enabled</span>
-                                    ) : includeDisabledMounts ? (
-                                      <span className="text-amber-600 dark:text-amber-400 font-medium">Included</span>
                                     ) : (
                                       <span className="text-slate-400 dark:text-slate-500">Disabled</span>
                                     )}{' '}

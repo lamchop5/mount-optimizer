@@ -2,8 +2,6 @@ import {
   COMPONENT_RARITIES,
   MOUNT_BOARD_SLOTS,
   MOUNT_DAMAGE_POOLS,
-  MOUNT_LIMIT_BOOST_RATES,
-  MOUNT_SYNC_RATES,
   UNIVERSAL_MODULE_SLOTS,
   type ComponentInventoryMap,
   type ComponentRarityKey,
@@ -201,28 +199,16 @@ export interface MountBoardRefiningOptimizationResult extends MountBoardOptimiza
 }
 
 export function getEffectiveBoardSyncRate(
-  mount: ProfileAnalysis['mounts'][number],
-  includeDisabledMounts: boolean
+  mount: ProfileAnalysis['mounts'][number]
 ): { included: boolean; syncRate: number; syncRatePct: number } {
-  if (mount.enabled) {
+  if (mount.enabled && mount.sync_rate > 0) {
     return {
-      included: mount.sync_rate > 0,
+      included: true,
       syncRate: mount.sync_rate,
       syncRatePct: mount.sync_rate_pct,
     };
   }
-  if (!includeDisabledMounts) {
-    return { included: false, syncRate: 0, syncRatePct: 0 };
-  }
-  const rates = MOUNT_SYNC_RATES[mount.rarity];
-  const baseRate = rates ? (rates[Math.min(Math.max(0, mount.stars), rates.length - 1)] ?? 0) : 0;
-  const boost = mount.active ? 0 : (MOUNT_LIMIT_BOOST_RATES[mount.limit_boost] ?? 0) / 100;
-  const syncRate = mount.active ? 1 : baseRate + boost;
-  return {
-    included: syncRate > 0,
-    syncRate: round4(syncRate),
-    syncRatePct: Math.round(syncRate * 10000) / 100,
-  };
+  return { included: false, syncRate: 0, syncRatePct: 0 };
 }
 
 function fastScore(
@@ -252,12 +238,8 @@ function fastScore(
 
 export function optimizeMountBoards(
   analysis: ProfileAnalysis,
-  inventory: ComponentInventoryMap,
-  options: {
-    includeDisabledMounts?: boolean;
-  } = {}
+  inventory: ComponentInventoryMap
 ): MountBoardOptimizationResult {
-  const { includeDisabledMounts = false } = options;
 
   const baseVals: Record<string, number> = {};
   const resultVals: Record<string, number> = {};
@@ -306,7 +288,7 @@ export function optimizeMountBoards(
   const boardMeta = [
     ...analysis.mounts.map((m) => {
       const capacity = MOUNT_BOARD_SLOTS[m.name] ?? 24;
-      const syncInfo = getEffectiveBoardSyncRate(m, includeDisabledMounts);
+      const syncInfo = getEffectiveBoardSyncRate(m);
       return {
         name: m.name,
         slug: m.slug,
@@ -952,12 +934,10 @@ export function optimizeMountBoardsWithRefining(
   analysis: ProfileAnalysis,
   inventory: ComponentInventoryMap,
   options: {
-    includeDisabledMounts?: boolean;
     refinableRarities?: Partial<Record<ComponentRarityKey, boolean>>;
     maxRefinements?: number | null;
   } = {}
 ): MountBoardRefiningOptimizationResult {
-  const { includeDisabledMounts = false } = options;
   const refinableRarities: Record<ComponentRarityKey, boolean> = {
     red: options.refinableRarities?.red ?? true,
     yellowPlus: options.refinableRarities?.yellowPlus ?? true,
@@ -970,7 +950,7 @@ export function optimizeMountBoardsWithRefining(
       ? Math.max(0, Math.floor(options.maxRefinements))
       : null;
 
-  const unrefinedResult = optimizeMountBoards(analysis, inventory, { includeDisabledMounts });
+  const unrefinedResult = optimizeMountBoards(analysis, inventory);
 
   const baseVals: Record<string, number> = {};
   let dfUptimePct = 100;
@@ -1021,7 +1001,7 @@ export function optimizeMountBoardsWithRefining(
   const boardMeta = [
     ...analysis.mounts.map((m) => {
       const capacity = MOUNT_BOARD_SLOTS[m.name] ?? 24;
-      const syncInfo = getEffectiveBoardSyncRate(m, includeDisabledMounts);
+      const syncInfo = getEffectiveBoardSyncRate(m);
       return {
         name: m.name,
         slug: m.slug,

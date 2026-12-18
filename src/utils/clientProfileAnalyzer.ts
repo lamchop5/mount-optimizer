@@ -590,12 +590,9 @@ export async function buildOptimizedSioToolsUrl(
       nextUniversal.stats = nextStats;
     } else {
       const prevEntry = nextData[board.name] ?? {};
-      const shouldEnable =
-        Boolean(prevEntry.enabled ?? board.enabled) ||
-        (board.includedInOptimization && board.usedSlots > 0);
       nextData[board.name] = {
         ...prevEntry,
-        enabled: shouldEnable,
+        enabled: Boolean(prevEntry.enabled ?? board.enabled),
         stars: prevEntry.stars ?? board.stars,
         stats: nextStats,
       };
