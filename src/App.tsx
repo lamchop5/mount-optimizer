@@ -219,14 +219,6 @@ export default function App() {
             >
               {isDark ? <Sun className="w-4 h-4 text-amber-500" /> : <Moon className="w-4 h-4 text-sky-600" />}
             </button>
-            <a
-              href="https://sio-tools.exp0.dev/"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 shadow-sm"
-            >
-              Open sio-tools.exp0.dev
-            </a>
           </div>
         </div>
       </header>
