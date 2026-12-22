@@ -18,6 +18,7 @@ import {
   optimizeMountBoardsWithRefining,
 } from '../utils/mountOptimizer';
 import { MountIcon } from './MountIcon';
+import { PoolIcon } from './PoolIcon';
 import { SioShareLinkBar } from './SioShareLinkBar';
 
 interface MountBoardOptimizerProps {
@@ -307,7 +308,8 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
                               key={pg.poolKey}
                               className="py-2 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 text-sm"
                             >
-                              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                <PoolIcon poolKey={pg.poolKey} label={pg.poolLabel} />
                                 <span className="font-medium text-slate-800 dark:text-slate-200">{pg.poolLabel}</span>
                                 <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
                                   (
@@ -859,7 +861,8 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
                                   key={pg.poolKey}
                                   className="py-2 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 text-sm"
                                 >
-                                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                    <PoolIcon poolKey={pg.poolKey} label={pg.poolLabel} />
                                     <span className="font-medium text-slate-800 dark:text-slate-200">{pg.poolLabel}</span>
                                     <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
                                       (
