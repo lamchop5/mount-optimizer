@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import { ArrowRight, ChevronRight, Cpu } from 'lucide-react';
 import {
   COMPONENT_RARITIES,
+  MOUNT_BOARD_SLOTS,
   RARITY_TEXT_CLASS,
+  extractComponentsFromAnalysis,
   type ComponentInventoryMap,
   type ComponentRarityKey,
 } from '../data/mountComponents';
@@ -90,6 +92,23 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
         100
       : null;
 
+  const importedMountEstimate = useMemo(() => {
+    if (!analysis) return null;
+    return extractComponentsFromAnalysis(analysis);
+  }, [analysis]);
+
+  const overCapImportedBoards = useMemo(() => {
+    if (!importedMountEstimate) return [];
+    const list: { name: string; estimatedCount: number; capacity: number }[] = [];
+    for (const [name, count] of Object.entries(importedMountEstimate.byMount)) {
+      const cap = MOUNT_BOARD_SLOTS[name];
+      if (cap != null && count > cap) {
+        list.push({ name, estimatedCount: count, capacity: cap });
+      }
+    }
+    return list;
+  }, [importedMountEstimate]);
+
   const refinedSioVsCurrentPct =
     refinedSioMultiplier != null &&
     optimizedSioMultiplier != null &&
@@ -143,11 +162,11 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
 
           {/* Score Comparison Summary */}
           {optimizedSioMultiplier != null && (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm space-y-3">
               <div className="text-sm font-medium text-slate-500 dark:text-slate-400">
                 sio-tools Multiplier
               </div>
-              <div className="mt-2.5 flex flex-wrap items-end gap-x-3.5 gap-y-2">
+              <div className="flex flex-wrap items-end gap-x-3.5 gap-y-2">
                 {analysis?.sio_multiplier_score != null && (
                   <>
                     <div className="flex flex-col">
@@ -184,6 +203,20 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
                   </span>
                 )}
               </div>
+              {sioVsImportedPct != null && sioVsImportedPct < -0.05 && (
+                <p className="text-xs text-amber-700 dark:text-amber-400/90 leading-relaxed">
+                  Your current inventory produces a lower total than the mount stats already entered in the imported profile
+                  {importedMountEstimate && importedMountEstimate.totalCount > result.totalInventoryComponents
+                    ? ` (${result.totalInventoryComponents} owned components in inventory vs ~${importedMountEstimate.totalCount} entered in imported profile)`
+                    : ''}
+                  {overCapImportedBoards.length > 0
+                    ? `; note that ${overCapImportedBoards
+                        .map((b) => `${b.name} has ~${b.estimatedCount} components entered vs ${b.capacity} board slots`)
+                        .join(', ')}`
+                    : ''}
+                  .
+                </p>
+              )}
             </div>
           )}
 

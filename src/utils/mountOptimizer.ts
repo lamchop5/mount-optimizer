@@ -221,19 +221,35 @@ function fastScore(
   bossVal: number,
   chilledVal: number,
   poisonedVal: number,
-  weakenedVal: number
+  weakenedVal: number,
+  shieldUptime = 1,
+  lacUptime = 1,
+  chilledUptime = 1,
+  poisonedUptime = 1,
+  weakenedUptime = 1,
+  exposedDamageVal = 0,
+  bossFloor = -Infinity
 ): number {
   const kRate = Math.min(1, Math.max(0, critRatePct / 100));
   const critDmgMult = Math.max(2, critDamageVal / 100);
   const critF = kRate * critDmgMult + (1 - kRate);
   const skillF = 1 + Math.max(0, skillVal) / 100;
-  const shieldF = 1 + Math.max(0, shieldVal) / 100;
-  const lacF = 1 + (Math.max(0, lacVal) + dfEffectiveVal) / 100;
-  const bossF = 1 + Math.max(0, bossVal) / 100;
+  const shieldF = 1 + Math.max(0, shieldVal * shieldUptime) / 100;
+  const lacF = 1 + (Math.max(0, lacVal * lacUptime) + dfEffectiveVal) / 100;
+  const bossF = 1 + Math.max(bossFloor, bossVal) / 100;
   const elemF =
     1 +
-    (Math.max(0, chilledVal) + Math.max(0, poisonedVal) + Math.max(0, weakenedVal)) / 100;
+    (Math.max(0, chilledVal * chilledUptime) +
+      Math.max(0, poisonedVal * poisonedUptime) +
+      Math.max(0, weakenedVal * weakenedUptime) +
+      exposedDamageVal) /
+      100;
   return critF * skillF * shieldF * lacF * bossF * elemF;
+}
+
+function safeLogScore(score: number): number {
+  if (score > 1e-12) return Math.log(score);
+  return -30 + score;
 }
 
 export function optimizeMountBoards(
@@ -243,15 +259,46 @@ export function optimizeMountBoards(
 
   const baseVals: Record<string, number> = {};
   const resultVals: Record<string, number> = {};
+  const uptimesPct: Record<string, number> = {};
   let dfUptimePct = 100;
 
   for (const row of analysis.damage_pools) {
     baseVals[row.key] = row.adjusted_with_universal_module;
     resultVals[row.key] = row.result_value;
+    if (row.uptime_pct != null) {
+      uptimesPct[row.key] = row.uptime_pct;
+    }
     if (row.key === 'divineFire' && row.uptime_pct != null) {
       dfUptimePct = row.uptime_pct;
     }
   }
+
+  const shieldUptime = (uptimesPct.shieldDamage ?? 100) / 100;
+  const lacUptime = (uptimesPct.laceration ?? 100) / 100;
+  const chilledUptime = (uptimesPct.chilled ?? 100) / 100;
+  const poisonedUptime = (uptimesPct.poisoned ?? 100) / 100;
+  const weakenedUptime = (uptimesPct.weakened ?? 100) / 100;
+  const exposedDamageVal = analysis.profile_meta?.exposed_damage ?? 0;
+  const bossFloor = analysis.profile_meta?.game_mode === 'lme2' ? 0 : -Infinity;
+
+  const isPoolActive = (poolKey: string): boolean => {
+    switch (poolKey) {
+      case 'critDamage':
+        return (baseVals.critRate ?? 0) > 0;
+      case 'shieldDamage':
+        return shieldUptime > 0;
+      case 'laceration':
+        return lacUptime > 0;
+      case 'chilled':
+        return chilledUptime > 0;
+      case 'poisoned':
+        return poisonedUptime > 0;
+      case 'weakened':
+        return weakenedUptime > 0;
+      default:
+        return true;
+    }
+  };
 
   const baselineScore = computeBaseMultiplierFromValues(baseVals, dfUptimePct);
   const importedResultScore = computeBaseMultiplierFromValues(resultVals, dfUptimePct);
@@ -326,16 +373,19 @@ export function optimizeMountBoards(
     .map((b) => b.idx);
 
   const critRatePct = baseVals.critRate ?? 0;
-  const allowCritDamage = critRatePct > 0;
   const dfEffectiveVal = Math.max(0, baseVals.divineFire ?? 0) * (dfUptimePct / 100);
 
-  // Crit Damage is only checked when Crit Rate > 0
+  // Exclude pools whose effective uptime or crit prerequisite makes marginal gain 0
   const activeItemIndices = items
     .map((_, idx) => idx)
-    .filter((ti) => allowCritDamage || items[ti].poolKey !== 'critDamage');
+    .filter((ti) => isPoolActive(items[ti].poolKey));
 
   // Threshold each pool must exceed before marginal additions increase the multiplier
-  const getPoolThreshold = (poolKey: string): number => (poolKey === 'critDamage' ? 200 : 0);
+  const getPoolThreshold = (poolKey: string): number => {
+    if (poolKey === 'critDamage') return 200;
+    if (poolKey === 'damageBoss') return bossFloor;
+    return 0;
+  };
 
   const createEmptyAdded = (): Record<string, number> => ({
     critDamage: 0,
@@ -359,7 +409,14 @@ export function optimizeMountBoards(
       (baseVals.damageBoss ?? 0) + (added.damageBoss ?? 0),
       (baseVals.chilled ?? 0) + (added.chilled ?? 0),
       (baseVals.poisoned ?? 0) + (added.poisoned ?? 0),
-      (baseVals.weakened ?? 0) + (added.weakened ?? 0)
+      (baseVals.weakened ?? 0) + (added.weakened ?? 0),
+      shieldUptime,
+      lacUptime,
+      chilledUptime,
+      poisonedUptime,
+      weakenedUptime,
+      exposedDamageVal,
+      bossFloor
     );
 
   const computeAddedFromMatrix = (alloc: number[][]): Record<string, number> => {
@@ -577,7 +634,7 @@ export function optimizeMountBoards(
       cumDelta += poolUnits[k - 1].unitPct * remSlotSyncs[k - 1];
       if (cumDelta > deficit + 1e-9) {
         added[poolKey] += cumDelta;
-        const candLog = Math.log(evalTotals(added));
+        const candLog = safeLogScore(evalTotals(added));
         added[poolKey] -= cumDelta;
         const gain = candLog - curLog;
         if (gain > 1e-12) {
@@ -592,9 +649,7 @@ export function optimizeMountBoards(
     return { avgGain: bestAvg, firstTi: poolUnits[0].ti };
   };
 
-  const eligiblePools = MOUNT_DAMAGE_POOLS.map((p) => p.key).filter(
-    (pk) => allowCritDamage || pk !== 'critDamage'
-  );
+  const eligiblePools = MOUNT_DAMAGE_POOLS.map((p) => p.key).filter(isPoolActive);
 
   const fillRemainingGreedily = (
     alloc: number[][],
@@ -614,7 +669,7 @@ export function optimizeMountBoards(
       if (targetBoardIdx === undefined) break;
 
       const sync = boardMeta[targetBoardIdx].syncRate;
-      const curLog = Math.log(evalTotals(added));
+      const curLog = safeLogScore(evalTotals(added));
       let bestTi = -1;
       let bestMetric = 0;
 
@@ -626,7 +681,7 @@ export function optimizeMountBoards(
 
         const unitDelta = items[ti].unitPct * sync;
         added[pk] += unitDelta;
-        const nextLog = Math.log(evalTotals(added));
+        const nextLog = safeLogScore(evalTotals(added));
         added[pk] -= unitDelta;
 
         const gain = nextLog - curLog;
@@ -710,7 +765,7 @@ export function optimizeMountBoards(
   };
 
   let bestAlloc = boardMeta.map(() => new Array<number>(items.length).fill(0));
-  let bestScore = baselineScore.score;
+  let bestScore = evalTotals(createEmptyAdded());
 
   if (activeItemIndices.length > 0 && activeIndices.length > 0) {
     const candidateStarts: number[][][] = [
@@ -723,7 +778,7 @@ export function optimizeMountBoards(
     const baseUsedSlots = new Array<number>(boardMeta.length).fill(0);
     const baseAdded = createEmptyAdded();
     const baseSlotSyncs = getRemainingSlotSyncs(baseUsedSlots);
-    const baseLog = Math.log(evalTotals(baseAdded));
+    const baseLog = safeLogScore(evalTotals(baseAdded));
 
     const flippablePools = eligiblePools
       .map((pk) => ({
@@ -953,13 +1008,44 @@ export function optimizeMountBoardsWithRefining(
   const unrefinedResult = optimizeMountBoards(analysis, inventory);
 
   const baseVals: Record<string, number> = {};
+  const uptimesPct: Record<string, number> = {};
   let dfUptimePct = 100;
   for (const row of analysis.damage_pools) {
     baseVals[row.key] = row.adjusted_with_universal_module;
+    if (row.uptime_pct != null) {
+      uptimesPct[row.key] = row.uptime_pct;
+    }
     if (row.key === 'divineFire' && row.uptime_pct != null) {
       dfUptimePct = row.uptime_pct;
     }
   }
+
+  const shieldUptime = (uptimesPct.shieldDamage ?? 100) / 100;
+  const lacUptime = (uptimesPct.laceration ?? 100) / 100;
+  const chilledUptime = (uptimesPct.chilled ?? 100) / 100;
+  const poisonedUptime = (uptimesPct.poisoned ?? 100) / 100;
+  const weakenedUptime = (uptimesPct.weakened ?? 100) / 100;
+  const exposedDamageVal = analysis.profile_meta?.exposed_damage ?? 0;
+  const bossFloor = analysis.profile_meta?.game_mode === 'lme2' ? 0 : -Infinity;
+
+  const isPoolActive = (poolKey: string): boolean => {
+    switch (poolKey) {
+      case 'critDamage':
+        return (baseVals.critRate ?? 0) > 0;
+      case 'shieldDamage':
+        return shieldUptime > 0;
+      case 'laceration':
+        return lacUptime > 0;
+      case 'chilled':
+        return chilledUptime > 0;
+      case 'poisoned':
+        return poisonedUptime > 0;
+      case 'weakened':
+        return weakenedUptime > 0;
+      default:
+        return true;
+    }
+  };
 
   const R = COMPONENT_RARITIES.length;
   const P = MOUNT_DAMAGE_POOLS.length;
@@ -1038,14 +1124,17 @@ export function optimizeMountBoardsWithRefining(
     .map((b) => b.idx);
 
   const critRatePct = baseVals.critRate ?? 0;
-  const allowCritDamage = critRatePct > 0;
   const dfEffectiveVal = Math.max(0, baseVals.divineFire ?? 0) * (dfUptimePct / 100);
 
-  const eligiblePoolIndices = MOUNT_DAMAGE_POOLS.map((_, idx) => idx).filter(
-    (pIdx) => allowCritDamage || MOUNT_DAMAGE_POOLS[pIdx].key !== 'critDamage'
+  const eligiblePoolIndices = MOUNT_DAMAGE_POOLS.map((_, idx) => idx).filter((pIdx) =>
+    isPoolActive(MOUNT_DAMAGE_POOLS[pIdx].key)
   );
 
-  const getPoolThreshold = (poolKey: string): number => (poolKey === 'critDamage' ? 200 : 0);
+  const getPoolThreshold = (poolKey: string): number => {
+    if (poolKey === 'critDamage') return 200;
+    if (poolKey === 'damageBoss') return bossFloor;
+    return 0;
+  };
 
   const createEmptyAdded = (): Record<string, number> => ({
     critDamage: 0,
@@ -1069,7 +1158,14 @@ export function optimizeMountBoardsWithRefining(
       (baseVals.damageBoss ?? 0) + (added.damageBoss ?? 0),
       (baseVals.chilled ?? 0) + (added.chilled ?? 0),
       (baseVals.poisoned ?? 0) + (added.poisoned ?? 0),
-      (baseVals.weakened ?? 0) + (added.weakened ?? 0)
+      (baseVals.weakened ?? 0) + (added.weakened ?? 0),
+      shieldUptime,
+      lacUptime,
+      chilledUptime,
+      poisonedUptime,
+      weakenedUptime,
+      exposedDamageVal,
+      bossFloor
     );
 
   const computeAddedFromMatrix = (alloc: number[][]): Record<string, number> => {
@@ -1190,7 +1286,7 @@ export function optimizeMountBoardsWithRefining(
       cumDelta += units[k - 1].unitPct * remSlotSyncs[k - 1];
       if (cumDelta > deficit + 1e-9) {
         added[pool.key] += cumDelta;
-        const candLog = Math.log(evalTotals(added));
+        const candLog = safeLogScore(evalTotals(added));
         added[pool.key] -= cumDelta;
         const gain = candLog - curLog;
         if (gain > 1e-12) {
@@ -1223,7 +1319,7 @@ export function optimizeMountBoardsWithRefining(
       if (targetBi === undefined) break;
 
       const sync = boardMeta[targetBi].syncRate;
-      const curLog = Math.log(evalTotals(added));
+      const curLog = safeLogScore(evalTotals(added));
       let bestPIdx = -1;
       let bestRIdx = -1;
       let bestDeltaRef = 0;
@@ -1239,7 +1335,7 @@ export function optimizeMountBoardsWithRefining(
           const pool = MOUNT_DAMAGE_POOLS[pIdx];
           const unitDelta = pool.values[rIdx] * sync;
           added[pool.key] += unitDelta;
-          const nextLog = Math.log(evalTotals(added));
+          const nextLog = safeLogScore(evalTotals(added));
           added[pool.key] -= unitDelta;
 
           const gain = nextLog - curLog;
@@ -1660,7 +1756,7 @@ export function optimizeMountBoardsWithRefining(
   };
 
   let bestAlloc = boardMeta.map(() => new Array<number>(RP).fill(0));
-  let bestScore = unrefinedResult.baselineScore.score;
+  let bestScore = evalTotals(createEmptyAdded());
 
   if (totalInventoryComponents > 0 && activeIndices.length > 0) {
     // Seed from unrefined optimal allocation (0 refinements — guarantees refinedScore >= unrefinedScore)
@@ -1816,7 +1912,7 @@ export function optimizeMountBoardsWithRefining(
       const baseUsedSlots = new Array<number>(boardMeta.length).fill(0);
       const baseAdded = createEmptyAdded();
       const baseSlotSyncs = getRemainingSlotSyncs(baseUsedSlots);
-      const baseLog = Math.log(evalTotals(baseAdded));
+      const baseLog = safeLogScore(evalTotals(baseAdded));
 
       const flippablePoolIndices = eligiblePoolIndices
         .map((pIdx) => ({
@@ -1925,7 +2021,7 @@ export function optimizeMountBoardsWithRefining(
       }
 
       polished.sort((a, b) => b.score - a.score);
-      let maskBest = polished[0] ?? { alloc: unrefinedSeed.map((r) => [...r]), score: unrefinedResult.baselineScore.score };
+      let maskBest = polished[0] ?? { alloc: unrefinedSeed.map((r) => [...r]), score: evalTotals(createEmptyAdded()) };
 
       if (maxRef !== null && maxRef > 0) {
         for (const cand of polished.slice(0, 2)) {
@@ -1978,12 +2074,16 @@ export function optimizeMountBoardsWithRefining(
   }
 
   // Re-label interchangeable elemental pools (chilled/poisoned/weakened) to match owned inventory first
-  // so we never recommend pointless elemental-to-elemental refinements when base values are >= 0.
+  // so we never recommend pointless elemental-to-elemental refinements when base values are >= 0 and uptimes match.
   const elementalKeys = ['chilled', 'poisoned', 'weakened'] as const;
   const elementalIndices = elementalKeys.map((k) => MOUNT_DAMAGE_POOLS.findIndex((p) => p.key === k));
   const elementalAllNonNegative = elementalKeys.every((k) => (baseVals[k] ?? 0) >= -1e-9);
+  const elementalEqualUptime =
+    chilledUptime > 0 &&
+    Math.abs(chilledUptime - poisonedUptime) < 1e-9 &&
+    Math.abs(chilledUptime - weakenedUptime) < 1e-9;
 
-  if (elementalAllNonNegative && elementalIndices.every((idx) => idx !== -1)) {
+  if (elementalAllNonNegative && elementalEqualUptime && elementalIndices.every((idx) => idx !== -1)) {
     for (let rIdx = 0; rIdx < R; rIdx++) {
       // If rarity is locked (not refinable), bestAlloc already obeys ownedMatrix per elemental pool
       if (!refinableMask[rIdx]) continue;

@@ -1,3 +1,5 @@
+import type { ProfileAnalysis } from '../types';
+
 export type ComponentRarityKey = 'red' | 'yellowPlus' | 'yellow' | 'purplePlus' | 'purple';
 
 export type ComponentInventoryMap = Record<string, Record<ComponentRarityKey, number>>;
@@ -294,3 +296,138 @@ export function applySharedInventoryToStore(
     profiles: [...store.profiles, sharedProfile],
   };
 }
+
+export function decomposeStatToComponents(
+  poolKey: string,
+  totalVal: number
+): Record<ComponentRarityKey, number> | null {
+  const pool = MOUNT_DAMAGE_POOLS.find((p) => p.key === poolKey);
+  if (!pool || totalVal <= 0) return null;
+  const vals = pool.values; // [red, y+, y, p+, p]
+
+  let best: Record<ComponentRarityKey, number> | null = null;
+  let minComps = 999;
+
+  for (let r = Math.min(24, Math.floor(totalVal / vals[0] + 1e-4)); r >= 0; r--) {
+    const remR = totalVal - r * vals[0];
+    if (remR < -1e-4) continue;
+    if (Math.abs(remR) < 1e-4) {
+      if (r < minComps) {
+        minComps = r;
+        best = { red: r, yellowPlus: 0, yellow: 0, purplePlus: 0, purple: 0 };
+      }
+      break;
+    }
+    for (let yp = Math.min(24 - r, Math.floor(remR / vals[1] + 1e-4)); yp >= 0; yp--) {
+      const remYp = remR - yp * vals[1];
+      if (remYp < -1e-4) continue;
+      if (Math.abs(remYp) < 1e-4) {
+        if (r + yp < minComps) {
+          minComps = r + yp;
+          best = { red: r, yellowPlus: yp, yellow: 0, purplePlus: 0, purple: 0 };
+        }
+        break;
+      }
+      for (let y = Math.min(24 - r - yp, Math.floor(remYp / vals[2] + 1e-4)); y >= 0; y--) {
+        const remY = remYp - y * vals[2];
+        if (remY < -1e-4) continue;
+        if (Math.abs(remY) < 1e-4) {
+          if (r + yp + y < minComps) {
+            minComps = r + yp + y;
+            best = { red: r, yellowPlus: yp, yellow: y, purplePlus: 0, purple: 0 };
+          }
+          break;
+        }
+        for (let pp = Math.min(24 - r - yp - y, Math.floor(remY / vals[3] + 1e-4)); pp >= 0; pp--) {
+          const remPp = remY - pp * vals[3];
+          if (remPp < -1e-4) continue;
+          if (Math.abs(remPp) < 1e-4) {
+            if (r + yp + y + pp < minComps) {
+              minComps = r + yp + y + pp;
+              best = { red: r, yellowPlus: yp, yellow: y, purplePlus: pp, purple: 0 };
+            }
+            break;
+          }
+          for (let p = Math.min(24 - r - yp - y - pp, Math.floor(remPp / vals[4] + 1e-4)); p >= 0; p--) {
+            const remP = remPp - p * vals[4];
+            if (Math.abs(remP) < 1e-4) {
+              const total = r + yp + y + pp + p;
+              if (total < minComps) {
+                minComps = total;
+                best = { red: r, yellowPlus: yp, yellow: y, purplePlus: pp, purple: p };
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Fallback: greedy approximation if not an exact match
+  if (!best && totalVal > 0) {
+    let rem = totalVal;
+    const approx: Record<ComponentRarityKey, number> = {
+      red: 0,
+      yellowPlus: 0,
+      yellow: 0,
+      purplePlus: 0,
+      purple: 0,
+    };
+    const rarKeys: ComponentRarityKey[] = ['red', 'yellowPlus', 'yellow', 'purplePlus', 'purple'];
+    for (let i = 0; i < vals.length; i++) {
+      const cnt = Math.floor(rem / vals[i] + 1e-4);
+      if (cnt > 0) {
+        approx[rarKeys[i]] = cnt;
+        rem -= cnt * vals[i];
+      }
+    }
+    best = approx;
+  }
+
+  return best;
+}
+
+export function extractComponentsFromAnalysis(analysis: ProfileAnalysis): {
+  inventory: ComponentInventoryMap;
+  totalCount: number;
+  byMount: Record<string, number>;
+} {
+  const inv = createEmptyInventory();
+  let totalCount = 0;
+  const byMount: Record<string, number> = {};
+
+  for (const m of analysis.mounts) {
+    let mCount = 0;
+    for (const [k, v] of Object.entries(m.entered_stats)) {
+      if (v <= 0) continue;
+      const dec = decomposeStatToComponents(k, v);
+      if (dec) {
+        for (const [rKey, c] of Object.entries(dec)) {
+          inv[k][rKey as ComponentRarityKey] += c;
+          mCount += c;
+          totalCount += c;
+        }
+      }
+    }
+    byMount[m.name] = mCount;
+  }
+
+  if (analysis.universal_module?.entered_stats) {
+    let umCount = 0;
+    for (const [k, v] of Object.entries(analysis.universal_module.entered_stats)) {
+      if (v <= 0) continue;
+      const dec = decomposeStatToComponents(k, v);
+      if (dec) {
+        for (const [rKey, c] of Object.entries(dec)) {
+          inv[k][rKey as ComponentRarityKey] += c;
+          umCount += c;
+          totalCount += c;
+        }
+      }
+    }
+    byMount['Universal Module'] = umCount;
+  }
+
+  return { inventory: inv, totalCount, byMount };
+}
+

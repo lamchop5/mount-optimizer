@@ -398,6 +398,7 @@ export async function analyzeProfileClient(
       synergy: meta.synergy ?? null,
       synergy_level: meta.synergyLevel ?? null,
       active_mount: mountsInput.active ?? null,
+      exposed_damage: roundNum(Number(resultStats.exposedDamage ?? 0)),
     },
     base_multiplier: {
       ...selectedBaseMultiplier,

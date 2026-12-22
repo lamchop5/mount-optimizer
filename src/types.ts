@@ -159,6 +159,7 @@ export interface ProfileAnalysis {
     synergy: boolean | null;
     synergy_level: number | null;
     active_mount: string | null;
+    exposed_damage?: number;
   };
   base_multiplier?: BaseMultiplierSnapshot & {
     mount_only: BaseMultiplierSnapshot;
