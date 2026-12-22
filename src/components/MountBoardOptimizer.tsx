@@ -30,6 +30,16 @@ function formatPct(val: number): string {
   return `${Number.isInteger(val) ? val : val.toFixed(2).replace(/\.?0+$/, '')}%`;
 }
 
+function renderRarityLabel(label: string) {
+  if (!label.endsWith('+')) return label;
+  return (
+    <>
+      {label.slice(0, -1)}
+      <span className="text-lg font-extrabold leading-none inline-block align-baseline ml-px">+</span>
+    </>
+  );
+}
+
 const REFINABLE_RARITIES = COMPONENT_RARITIES.filter(
   (rar) => rar.key === 'red' || rar.key === 'yellowPlus' || rar.key === 'yellow'
 );
@@ -311,13 +321,13 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
                               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                                 <PoolIcon poolKey={pg.poolKey} label={pg.poolLabel} />
                                 <span className="font-medium text-slate-800 dark:text-slate-200">{pg.poolLabel}</span>
-                                <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                                <span className="text-sm font-mono text-slate-500 dark:text-slate-400">
                                   (
                                   {pg.byRarity.map((r, idx) => (
                                     <span key={r.rarityKey}>
                                       {idx > 0 && ', '}
                                       <span className={`font-semibold ${RARITY_TEXT_CLASS[r.rarityKey]}`}>
-                                        {r.count}× {r.rarityLabel}
+                                        {r.count}× {renderRarityLabel(r.rarityLabel)}
                                       </span>
                                     </span>
                                   ))}
@@ -864,13 +874,13 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
                                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                                     <PoolIcon poolKey={pg.poolKey} label={pg.poolLabel} />
                                     <span className="font-medium text-slate-800 dark:text-slate-200">{pg.poolLabel}</span>
-                                    <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                                    <span className="text-sm font-mono text-slate-500 dark:text-slate-400">
                                       (
                                       {pg.byRarity.map((r, idx) => (
                                         <span key={r.rarityKey}>
                                           {idx > 0 && ', '}
                                           <span className={`font-semibold ${RARITY_TEXT_CLASS[r.rarityKey]}`}>
-                                            {r.count}× {r.rarityLabel}
+                                            {r.count}× {renderRarityLabel(r.rarityLabel)}
                                           </span>
                                         </span>
                                       ))}
