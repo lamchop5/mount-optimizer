@@ -54,6 +54,7 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
   });
   const [refiningOpen, setRefiningOpen] = useState(false);
   const [maxRefinementsInput, setMaxRefinementsInput] = useState('');
+  const [groupByPool, setGroupByPool] = useState(true);
 
   const parsedMaxRefinements = useMemo<number | null>(() => {
     const trimmed = maxRefinementsInput.trim();
@@ -65,16 +66,17 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
 
   const result = useMemo(() => {
     if (!analysis) return null;
-    return optimizeMountBoards(analysis, inventory);
-  }, [analysis, inventory]);
+    return optimizeMountBoards(analysis, inventory, { groupSameSyncByPool: groupByPool });
+  }, [analysis, inventory, groupByPool]);
 
   const refinedResult = useMemo(() => {
     if (!analysis || !refiningOpen) return null;
     return optimizeMountBoardsWithRefining(analysis, inventory, {
       refinableRarities,
       maxRefinements: parsedMaxRefinements,
+      groupSameSyncByPool: groupByPool,
     });
-  }, [analysis, inventory, refinableRarities, parsedMaxRefinements, refiningOpen]);
+  }, [analysis, inventory, refinableRarities, parsedMaxRefinements, refiningOpen, groupByPool]);
 
   const optimizedSioMultiplier = useMemo(() => {
     if (!analysis || !result) return null;
@@ -242,13 +244,36 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left: Optimal Placement per Mount Board */}
             <div className="lg:col-span-7 bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm">
-              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4">
+              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
                 <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                   Optimal Component Placement by Board
                 </h3>
-                <span className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
-                  {result.totalInventoryComponents} owned components
-                </span>
+                <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={groupByPool}
+                    onClick={() => setGroupByPool((prev) => !prev)}
+                    className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer select-none whitespace-nowrap"
+                    title="Combine components by damage pool across boards with the same sync rate"
+                  >
+                    <span
+                      className={`relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors ${
+                        groupByPool ? 'bg-sky-600 dark:bg-sky-500' : 'bg-slate-300 dark:bg-slate-700'
+                      }`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow-sm transform transition-transform ${
+                          groupByPool ? 'translate-x-4' : 'translate-x-0'
+                        }`}
+                      />
+                    </span>
+                    <span>Group by pool</span>
+                  </button>
+                  <span className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
+                    {result.totalInventoryComponents} owned components
+                  </span>
+                </div>
               </div>
 
               <div className="divide-y divide-slate-200 dark:divide-slate-800/80">
@@ -795,13 +820,36 @@ export function MountBoardOptimizer({ analysis, inventory }: MountBoardOptimizer
 
                 {/* Right: Refined Optimal Placement by Board */}
                 <div className="lg:col-span-7 bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm">
-                  <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4">
+                  <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
                     <h4 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                       Refined Optimal Component Placement by Board
                     </h4>
-                    <span className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
-                      {refinedResult.totalSlotsUsed}/{refinedResult.totalEnabledCapacity} slots used
-                    </span>
+                    <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={groupByPool}
+                        onClick={() => setGroupByPool((prev) => !prev)}
+                        className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer select-none whitespace-nowrap"
+                        title="Combine components by damage pool across boards with the same sync rate"
+                      >
+                        <span
+                          className={`relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors ${
+                            groupByPool ? 'bg-sky-600 dark:bg-sky-500' : 'bg-slate-300 dark:bg-slate-700'
+                          }`}
+                        >
+                          <span
+                            className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow-sm transform transition-transform ${
+                              groupByPool ? 'translate-x-4' : 'translate-x-0'
+                            }`}
+                          />
+                        </span>
+                        <span>Group by pool</span>
+                      </button>
+                      <span className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
+                        {refinedResult.totalSlotsUsed}/{refinedResult.totalEnabledCapacity} slots used
+                      </span>
+                    </div>
                   </div>
 
                   <div className="divide-y divide-slate-200 dark:divide-slate-800/80">

@@ -937,8 +937,10 @@ function consolidateSameSyncBoards(
 
 export function optimizeMountBoards(
   analysis: ProfileAnalysis,
-  inventory: ComponentInventoryMap
+  inventory: ComponentInventoryMap,
+  options: { groupSameSyncByPool?: boolean } = {}
 ): MountBoardOptimizationResult {
+  const groupSameSyncByPool = options.groupSameSyncByPool ?? true;
 
   const baseVals: Record<string, number> = {};
   const resultVals: Record<string, number> = {};
@@ -1521,15 +1523,17 @@ export function optimizeMountBoards(
   }
 
   // Consolidate components by damage pool across boards sharing the same sync rate
-  const rarityRankByKey = new Map<ComponentRarityKey, number>(
-    COMPONENT_RARITIES.map((r, idx) => [r.key, idx])
-  );
-  consolidateSameSyncBoards(
-    bestAlloc,
-    boardMeta,
-    items.map((it) => it.poolKey),
-    items.map((it) => rarityRankByKey.get(it.rarityKey) ?? COMPONENT_RARITIES.length)
-  );
+  if (groupSameSyncByPool) {
+    const rarityRankByKey = new Map<ComponentRarityKey, number>(
+      COMPONENT_RARITIES.map((r, idx) => [r.key, idx])
+    );
+    consolidateSameSyncBoards(
+      bestAlloc,
+      boardMeta,
+      items.map((it) => it.poolKey),
+      items.map((it) => rarityRankByKey.get(it.rarityKey) ?? COMPONENT_RARITIES.length)
+    );
+  }
 
   // Build final structured output
   const totalAddedRaw: Record<string, number> = {};
@@ -1685,8 +1689,10 @@ export function optimizeMountBoardsWithRefining(
   options: {
     refinableRarities?: Partial<Record<ComponentRarityKey, boolean>>;
     maxRefinements?: number | null;
+    groupSameSyncByPool?: boolean;
   } = {}
 ): MountBoardRefiningOptimizationResult {
+  const groupSameSyncByPool = options.groupSameSyncByPool ?? true;
   const refinableRarities: Record<ComponentRarityKey, boolean> = {
     red: options.refinableRarities?.red ?? true,
     yellowPlus: options.refinableRarities?.yellowPlus ?? true,
@@ -1699,7 +1705,7 @@ export function optimizeMountBoardsWithRefining(
       ? Math.max(0, Math.floor(options.maxRefinements))
       : null;
 
-  const unrefinedResult = optimizeMountBoards(analysis, inventory);
+  const unrefinedResult = optimizeMountBoards(analysis, inventory, { groupSameSyncByPool });
 
   const baseVals: Record<string, number> = {};
   const uptimesPct: Record<string, number> = {};
@@ -2873,16 +2879,18 @@ export function optimizeMountBoardsWithRefining(
   }
 
   // Consolidate components by damage pool across boards sharing the same sync rate
-  const refinedItemPoolKeys = new Array<string>(RP);
-  const refinedItemRarityRanks = new Array<number>(RP);
-  for (let rIdx = 0; rIdx < R; rIdx++) {
-    for (let pIdx = 0; pIdx < P; pIdx++) {
-      const idx = slotIdx(rIdx, pIdx);
-      refinedItemPoolKeys[idx] = MOUNT_DAMAGE_POOLS[pIdx].key;
-      refinedItemRarityRanks[idx] = rIdx;
+  if (groupSameSyncByPool) {
+    const refinedItemPoolKeys = new Array<string>(RP);
+    const refinedItemRarityRanks = new Array<number>(RP);
+    for (let rIdx = 0; rIdx < R; rIdx++) {
+      for (let pIdx = 0; pIdx < P; pIdx++) {
+        const idx = slotIdx(rIdx, pIdx);
+        refinedItemPoolKeys[idx] = MOUNT_DAMAGE_POOLS[pIdx].key;
+        refinedItemRarityRanks[idx] = rIdx;
+      }
     }
+    consolidateSameSyncBoards(bestAlloc, boardMeta, refinedItemPoolKeys, refinedItemRarityRanks);
   }
-  consolidateSameSyncBoards(bestAlloc, boardMeta, refinedItemPoolKeys, refinedItemRarityRanks);
 
   // Build final structured output matching MountBoardOptimizationResult
   const totalAddedRaw: Record<string, number> = {};
