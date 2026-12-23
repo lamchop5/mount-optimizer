@@ -252,6 +252,689 @@ function safeLogScore(score: number): number {
   return -30 + score;
 }
 
+const BOARD_DISPLAY_ORDER = [
+  'Electric Scooter',
+  'Tech Hoverboard',
+  'Doomsteed',
+  'Netherflame Stalker',
+  'Ruinous Warskitter',
+  'Universal Module',
+];
+
+interface ConsolidationMetrics {
+  /** Sum of distinct damage pool types across all boards in the group (primary objective). */
+  totalPairs: number;
+  /** Maximum distinct damage pool types on any single board in the group (secondary objective). */
+  maxPoolsPerBoard: number;
+  /** Number of pools split across more than one board (tertiary objective). */
+  splitPools: number;
+}
+
+function computeConsolidationMetrics(assign: number[][], numPools: number, numBoards: number): ConsolidationMetrics {
+  let totalPairs = 0;
+  let maxPoolsPerBoard = 0;
+  let splitPools = 0;
+
+  for (let b = 0; b < numBoards; b++) {
+    let cnt = 0;
+    for (let p = 0; p < numPools; p++) {
+      if (assign[p][b] > 0) cnt++;
+    }
+    totalPairs += cnt;
+    if (cnt > maxPoolsPerBoard) maxPoolsPerBoard = cnt;
+  }
+
+  for (let p = 0; p < numPools; p++) {
+    let boardsUsed = 0;
+    for (let b = 0; b < numBoards; b++) {
+      if (assign[p][b] > 0) boardsUsed++;
+    }
+    if (boardsUsed > 1) splitPools++;
+  }
+
+  return { totalPairs, maxPoolsPerBoard, splitPools };
+}
+
+function isBetterConsolidation(a: ConsolidationMetrics, b: ConsolidationMetrics): boolean {
+  if (a.totalPairs !== b.totalPairs) return a.totalPairs < b.totalPairs;
+  if (a.maxPoolsPerBoard !== b.maxPoolsPerBoard) return a.maxPoolsPerBoard < b.maxPoolsPerBoard;
+  if (a.splitPools !== b.splitPools) return a.splitPools < b.splitPools;
+  return false;
+}
+
+function cloneMatrix(m: number[][]): number[][] {
+  return m.map((row) => row.slice());
+}
+
+/**
+ * Exact zero-split bin packing: attempts to place every non-empty pool wholly onto a single board
+ * while respecting board remaining capacities and `maxPoolsPerBoard <= maxAllowed`.
+ */
+function tryExactZeroSplitPacking(
+  poolRem: number[],
+  boardRem: number[],
+  maxAllowed: number,
+  nodeBudget: { left: number }
+): number[][] | null {
+  const numPools = poolRem.length;
+  const numBoards = boardRem.length;
+  const activePoolOrder = Array.from({ length: numPools }, (_, p) => p)
+    .filter((p) => poolRem[p] > 0)
+    .sort((a, b) => poolRem[b] - poolRem[a]);
+
+  if (activePoolOrder.length === 0) {
+    return Array.from({ length: numPools }, () => new Array<number>(numBoards).fill(0));
+  }
+
+  const rem = boardRem.slice();
+  const boardPoolCount = new Array<number>(numBoards).fill(0);
+  const assign = Array.from({ length: numPools }, () => new Array<number>(numBoards).fill(0));
+
+  const dfs = (idx: number): boolean => {
+    if (idx === activePoolOrder.length) return true;
+    if (nodeBudget.left <= 0) return false;
+    nodeBudget.left--;
+
+    const p = activePoolOrder[idx];
+    const sz = poolRem[p];
+    const seenState = new Set<string>();
+
+    // Prefer boards with fewer pools first, then tighter fit
+    const boardOrder = Array.from({ length: numBoards }, (_, b) => b).sort((a, b) => {
+      if (boardPoolCount[a] !== boardPoolCount[b]) return boardPoolCount[a] - boardPoolCount[b];
+      if (rem[a] !== rem[b]) return rem[a] - rem[b];
+      return a - b;
+    });
+
+    for (const b of boardOrder) {
+      if (rem[b] < sz) continue;
+      if (boardPoolCount[b] >= maxAllowed) continue;
+
+      const sig = `${rem[b]}:${boardPoolCount[b]}`;
+      if (seenState.has(sig)) continue;
+      seenState.add(sig);
+
+      rem[b] -= sz;
+      boardPoolCount[b]++;
+      assign[p][b] = sz;
+
+      if (dfs(idx + 1)) return true;
+
+      assign[p][b] = 0;
+      boardPoolCount[b]--;
+      rem[b] += sz;
+    }
+
+    return false;
+  };
+
+  return dfs(0) ? assign : null;
+}
+
+/**
+ * Eliminates cycles in the bipartite (pool, board) allocation graph.
+ * Any alternating cycle with positive flow can be rotated to zero out at least one edge,
+ * strictly reducing totalPairs while preserving every pool sum and board load.
+ */
+function eliminateCycles(assign: number[][], numPools: number, numBoards: number): boolean {
+  let improved = false;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    // Nodes: 0..numPools-1 are pools; numPools..numPools+numBoards-1 are boards
+    const totalNodes = numPools + numBoards;
+    const parent = new Array<number>(totalNodes).fill(-1);
+    const color = new Array<number>(totalNodes).fill(0); // 0=unvisited, 1=in stack, 2=done
+
+    const findCycle = (u: number, prev: number): number[] | null => {
+      color[u] = 1;
+      parent[u] = prev;
+      if (u < numPools) {
+        for (let b = 0; b < numBoards; b++) {
+          if (assign[u][b] <= 0) continue;
+          const v = numPools + b;
+          if (v === prev) continue;
+          if (color[v] === 1) {
+            const cycle = [v];
+            let cur = u;
+            while (cur !== v) {
+              cycle.push(cur);
+              cur = parent[cur];
+            }
+            return cycle;
+          }
+          if (color[v] === 0) {
+            const found = findCycle(v, u);
+            if (found) return found;
+          }
+        }
+      } else {
+        const b = u - numPools;
+        for (let p = 0; p < numPools; p++) {
+          if (assign[p][b] <= 0) continue;
+          const v = p;
+          if (v === prev) continue;
+          if (color[v] === 1) {
+            const cycle = [v];
+            let cur = u;
+            while (cur !== v) {
+              cycle.push(cur);
+              cur = parent[cur];
+            }
+            return cycle;
+          }
+          if (color[v] === 0) {
+            const found = findCycle(v, u);
+            if (found) return found;
+          }
+        }
+      }
+      color[u] = 2;
+      return null;
+    };
+
+    for (let start = 0; start < totalNodes; start++) {
+      if (color[start] !== 0) continue;
+      const cycle = findCycle(start, -1);
+      if (!cycle || cycle.length < 4 || cycle.length % 2 !== 0) continue;
+
+      // Collect edges as (p, b) pairs alternating subtract/add
+      const edges: Array<{ p: number; b: number; parity: 0 | 1 }> = [];
+      for (let i = 0; i < cycle.length; i++) {
+        const a = cycle[i];
+        const c = cycle[(i + 1) % cycle.length];
+        const p = a < numPools ? a : c;
+        const b = (a < numPools ? c : a) - numPools;
+        edges.push({ p, b, parity: (i % 2) as 0 | 1 });
+      }
+
+      let minEven = Infinity;
+      let minOdd = Infinity;
+      for (const e of edges) {
+        if (e.parity === 0) {
+          if (assign[e.p][e.b] < minEven) minEven = assign[e.p][e.b];
+        } else {
+          if (assign[e.p][e.b] < minOdd) minOdd = assign[e.p][e.b];
+        }
+      }
+
+      const subParity: 0 | 1 = minEven <= minOdd ? 0 : 1;
+      const delta = Math.min(minEven, minOdd);
+      if (delta <= 0) continue;
+
+      for (const e of edges) {
+        assign[e.p][e.b] += e.parity === subParity ? -delta : delta;
+      }
+      changed = true;
+      improved = true;
+      break;
+    }
+  }
+  return improved;
+}
+
+/**
+ * Local post-pass that preserves every pool sum and board capacity while reducing:
+ * 1) totalPairs (distinct pool-board entries),
+ * 2) maxPoolsPerBoard (balancing pool variety across mounts),
+ * 3) splitPools.
+ */
+function refineConsolidatedMatrix(assign: number[][], boardCaps: number[]): void {
+  const numPools = assign.length;
+  const numBoards = boardCaps.length;
+
+  const boardUsed = (b: number): number => {
+    let s = 0;
+    for (let p = 0; p < numPools; p++) s += assign[p][b];
+    return s;
+  };
+  const boardPools = (b: number): number => {
+    let c = 0;
+    for (let p = 0; p < numPools; p++) if (assign[p][b] > 0) c++;
+    return c;
+  };
+
+  let curMetrics = computeConsolidationMetrics(assign, numPools, numBoards);
+
+  for (let iter = 0; iter < 100; iter++) {
+    let improved = false;
+
+    if (eliminateCycles(assign, numPools, numBoards)) {
+      curMetrics = computeConsolidationMetrics(assign, numPools, numBoards);
+      improved = true;
+    }
+
+    // 1. Direct move of an entire (p, b1) chunk onto another board b2
+    if (!improved) {
+      for (let p = 0; p < numPools && !improved; p++) {
+        for (let b1 = 0; b1 < numBoards && !improved; b1++) {
+          const amt = assign[p][b1];
+          if (amt <= 0) continue;
+          for (let b2 = 0; b2 < numBoards; b2++) {
+            if (b1 === b2) continue;
+            if (boardCaps[b2] - boardUsed(b2) < amt) continue;
+
+            const alreadyOnB2 = assign[p][b2] > 0;
+            const c1 = boardPools(b1);
+            const c2 = boardPools(b2);
+            // Move if it merges p into b2 (strictly reduces totalPairs) OR balances maxPoolsPerBoard
+            if (!alreadyOnB2 && c1 <= c2 + 1) continue;
+
+            assign[p][b1] = 0;
+            assign[p][b2] += amt;
+            const nextMetrics = computeConsolidationMetrics(assign, numPools, numBoards);
+            if (isBetterConsolidation(nextMetrics, curMetrics)) {
+              curMetrics = nextMetrics;
+              improved = true;
+              break;
+            }
+            assign[p][b2] -= amt;
+            assign[p][b1] = amt;
+          }
+        }
+      }
+    }
+
+    // 2. Balance/merge via swapping part of a shared pool (pShared on both b1 and b2)
+    //    with a full chunk (pMove on b1) so pMove disappears from b1.
+    if (!improved) {
+      for (let b1 = 0; b1 < numBoards && !improved; b1++) {
+        const free1 = boardCaps[b1] - boardUsed(b1);
+        for (let b2 = 0; b2 < numBoards && !improved; b2++) {
+          if (b1 === b2) continue;
+          const free2 = boardCaps[b2] - boardUsed(b2);
+
+          for (let pMove = 0; pMove < numPools && !improved; pMove++) {
+            const amtMove = assign[pMove][b1];
+            if (amtMove <= 0) continue;
+
+            for (let pShared = 0; pShared < numPools; pShared++) {
+              if (pShared === pMove) continue;
+              if (assign[pShared][b1] <= 0 || assign[pShared][b2] <= 0) continue;
+
+              const needBack = Math.max(0, amtMove - free2);
+              if (needBack <= 0) continue;
+              if (assign[pShared][b2] < needBack) continue;
+              if (needBack - amtMove > free1) continue;
+
+              assign[pMove][b1] = 0;
+              assign[pMove][b2] += amtMove;
+              assign[pShared][b2] -= needBack;
+              assign[pShared][b1] += needBack;
+
+              const nextMetrics = computeConsolidationMetrics(assign, numPools, numBoards);
+              if (isBetterConsolidation(nextMetrics, curMetrics)) {
+                curMetrics = nextMetrics;
+                improved = true;
+                break;
+              }
+
+              assign[pShared][b1] -= needBack;
+              assign[pShared][b2] += needBack;
+              assign[pMove][b2] -= amtMove;
+              assign[pMove][b1] = amtMove;
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Direct swap of two full chunks (p1 on b1, p2 on b2) that merges at least one pool
+    if (!improved) {
+      for (let b1 = 0; b1 < numBoards && !improved; b1++) {
+        const free1 = boardCaps[b1] - boardUsed(b1);
+        for (let b2 = b1 + 1; b2 < numBoards && !improved; b2++) {
+          const free2 = boardCaps[b2] - boardUsed(b2);
+          for (let p1 = 0; p1 < numPools && !improved; p1++) {
+            const a1 = assign[p1][b1];
+            if (a1 <= 0) continue;
+            for (let p2 = 0; p2 < numPools; p2++) {
+              if (p1 === p2) continue;
+              const a2 = assign[p2][b2];
+              if (a2 <= 0) continue;
+              if (a2 - a1 > free1 || a1 - a2 > free2) continue;
+
+              assign[p1][b1] = 0;
+              assign[p1][b2] += a1;
+              assign[p2][b2] = 0;
+              assign[p2][b1] += a2;
+
+              const nextMetrics = computeConsolidationMetrics(assign, numPools, numBoards);
+              if (isBetterConsolidation(nextMetrics, curMetrics)) {
+                curMetrics = nextMetrics;
+                improved = true;
+                break;
+              }
+
+              assign[p2][b1] -= a2;
+              assign[p2][b2] = a2;
+              assign[p1][b2] -= a1;
+              assign[p1][b1] = a1;
+            }
+          }
+        }
+      }
+    }
+
+    if (!improved) break;
+  }
+}
+
+/**
+ * Given a pool total vector and board capacity vector (all sharing the same sync rate),
+ * computes an assignment matrix `assign[p][b]` minimizing:
+ * 1. total distinct pool types across all boards,
+ * 2. max distinct pool types on any single board,
+ * 3. number of pools split across boards.
+ */
+function solvePoolConsolidation(poolTotals: number[], boardCaps: number[]): number[][] {
+  const numPools = poolTotals.length;
+  const numBoards = boardCaps.length;
+
+  let bestAssign: number[][] | null = null;
+  let bestMetrics: ConsolidationMetrics | null = null;
+
+  const consider = (candidate: number[][], polish = true) => {
+    const work = cloneMatrix(candidate);
+    if (polish) {
+      refineConsolidatedMatrix(work, boardCaps);
+    }
+    const metrics = computeConsolidationMetrics(work, numPools, numBoards);
+    if (!bestMetrics || isBetterConsolidation(metrics, bestMetrics)) {
+      bestAssign = work;
+      bestMetrics = metrics;
+    }
+  };
+
+  // Stage A: Exact zero-split packing (minimizes maxPoolsPerBoard among zero-split solutions)
+  const minPossibleMax = Math.max(1, Math.ceil(numPools / numBoards));
+  const zeroSplitBudget = { left: 40000 };
+  for (let maxAllowed = minPossibleMax; maxAllowed <= numPools; maxAllowed++) {
+    const packed = tryExactZeroSplitPacking(poolTotals, boardCaps, maxAllowed, zeroSplitBudget);
+    if (packed) {
+      return packed;
+    }
+    if (zeroSplitBudget.left <= 0) break;
+  }
+
+  // Stage B1: Recursive full-board peeling + exact zero-split residual
+  // Finds exact optimal splits even when smaller boards should absorb a large pool whole
+  // (e.g., caps=[24, 18, 18], pools=[36, 12, 12] -> [12+12, 18, 18]).
+  const peelBudget = { left: 20000 };
+  const peelPoolRem = poolTotals.slice();
+  const peelBoardRem = boardCaps.slice();
+  const peelAssign = Array.from({ length: numPools }, () => new Array<number>(numBoards).fill(0));
+
+  const peelDfs = () => {
+    if (peelBudget.left <= 0) return;
+    peelBudget.left--;
+
+    // Check if remaining pools already pack with zero splits
+    const activeCount = peelPoolRem.filter((n) => n > 0).length;
+    if (activeCount === 0) {
+      consider(peelAssign, true);
+      return;
+    }
+
+    const residualBudget = { left: 2000 };
+    const residual = tryExactZeroSplitPacking(peelPoolRem, peelBoardRem, activeCount, residualBudget);
+    if (residual) {
+      const merged = cloneMatrix(peelAssign);
+      for (let p = 0; p < numPools; p++) {
+        for (let b = 0; b < numBoards; b++) {
+          merged[p][b] += residual[p][b];
+        }
+      }
+      // Try minimizing maxPoolsPerBoard on this peel combination first, then polish
+      const minMax = Math.max(1, Math.ceil(activeCount / Math.max(1, peelBoardRem.filter((c) => c > 0).length)));
+      for (let maxAllowed = minMax; maxAllowed < activeCount; maxAllowed++) {
+        const tightBudget = { left: 1000 };
+        const tight = tryExactZeroSplitPacking(peelPoolRem, peelBoardRem, maxAllowed, tightBudget);
+        if (tight) {
+          const tightMerged = cloneMatrix(peelAssign);
+          for (let p = 0; p < numPools; p++) {
+            for (let b = 0; b < numBoards; b++) {
+              tightMerged[p][b] += tight[p][b];
+            }
+          }
+          consider(tightMerged, true);
+          break;
+        }
+      }
+      consider(merged, true);
+      return;
+    }
+
+    // Peel one board wholly filled by a single pool (symmetry breaking on identical sizes)
+    const seenBoardCap = new Set<number>();
+    const openBoards = Array.from({ length: numBoards }, (_, b) => b)
+      .filter((b) => peelBoardRem[b] > 0)
+      .sort((a, b) => peelBoardRem[b] - peelBoardRem[a]);
+
+    for (const b of openBoards) {
+      const cap = peelBoardRem[b];
+      if (seenBoardCap.has(cap)) continue;
+
+      const eligiblePools = Array.from({ length: numPools }, (_, p) => p)
+        .filter((p) => peelPoolRem[p] >= cap)
+        .sort((p1, p2) => {
+          const e1 = peelPoolRem[p1] === cap ? 0 : 1;
+          const e2 = peelPoolRem[p2] === cap ? 0 : 1;
+          if (e1 !== e2) return e1 - e2;
+          return peelPoolRem[p2] - peelPoolRem[p1];
+        });
+
+      if (eligiblePools.length === 0) continue;
+      seenBoardCap.add(cap);
+
+      const seenPoolRem = new Set<number>();
+      for (const p of eligiblePools) {
+        const pRem = peelPoolRem[p];
+        if (seenPoolRem.has(pRem)) continue;
+        seenPoolRem.add(pRem);
+
+        peelPoolRem[p] -= cap;
+        peelBoardRem[b] = 0;
+        peelAssign[p][b] += cap;
+
+        peelDfs();
+
+        peelAssign[p][b] -= cap;
+        peelBoardRem[b] = cap;
+        peelPoolRem[p] += cap;
+
+        if (peelBudget.left <= 0) return;
+      }
+    }
+  };
+
+  peelDfs();
+
+  // Stage B2: Multi-order contiguous fill + whole-fit-first greedy strategies
+  const poolOrders = [
+    Array.from({ length: numPools }, (_, p) => p).sort((a, b) => poolTotals[b] - poolTotals[a]),
+    Array.from({ length: numPools }, (_, p) => p).sort((a, b) => poolTotals[a] - poolTotals[b]),
+  ];
+  const boardOrders = [
+    Array.from({ length: numBoards }, (_, b) => b),
+    Array.from({ length: numBoards }, (_, b) => b).sort((a, b) => boardCaps[b] - boardCaps[a]),
+    Array.from({ length: numBoards }, (_, b) => b).sort((a, b) => boardCaps[a] - boardCaps[b]),
+  ];
+
+  for (const pOrder of poolOrders) {
+    for (const bOrder of boardOrders) {
+      for (const wholeFirst of [true, false]) {
+        const remCap = boardCaps.slice();
+        const remPool = poolTotals.slice();
+        const cand = Array.from({ length: numPools }, () => new Array<number>(numBoards).fill(0));
+
+        if (wholeFirst) {
+          // Place any pool that fits completely onto a single board first
+          for (const p of pOrder) {
+            const sz = remPool[p];
+            if (sz <= 0) continue;
+            let chosenB = -1;
+            let bestSlack = Infinity;
+            for (const b of bOrder) {
+              if (remCap[b] >= sz) {
+                const slack = remCap[b] - sz;
+                if (slack < bestSlack) {
+                  bestSlack = slack;
+                  chosenB = b;
+                }
+              }
+            }
+            if (chosenB !== -1) {
+              cand[p][chosenB] += sz;
+              remCap[chosenB] -= sz;
+              remPool[p] = 0;
+            }
+          }
+        }
+
+        // Pour remaining pools contiguously across open boards
+        for (const p of pOrder) {
+          while (remPool[p] > 0) {
+            // If remaining count fits wholly on one board, prefer exact/tightest fit
+            let singleB = -1;
+            let bestSlack = Infinity;
+            for (const b of bOrder) {
+              if (remCap[b] >= remPool[p]) {
+                const slack = remCap[b] - remPool[p];
+                if (slack < bestSlack) {
+                  bestSlack = slack;
+                  singleB = b;
+                }
+              }
+            }
+            if (singleB !== -1) {
+              cand[p][singleB] += remPool[p];
+              remCap[singleB] -= remPool[p];
+              remPool[p] = 0;
+              break;
+            }
+
+            let targetB = -1;
+            for (const b of bOrder) {
+              if (remCap[b] <= 0) continue;
+              if (targetB === -1 || remCap[b] > remCap[targetB]) {
+                targetB = b;
+              }
+            }
+            if (targetB === -1) break;
+            const take = Math.min(remPool[p], remCap[targetB]);
+            cand[p][targetB] += take;
+            remCap[targetB] -= take;
+            remPool[p] -= take;
+          }
+        }
+
+        consider(cand, true);
+      }
+    }
+  }
+
+  return bestAssign ?? Array.from({ length: numPools }, () => new Array<number>(numBoards).fill(0));
+}
+
+/**
+ * Redistributes components across active mount boards sharing the exact same sync rate
+ * so components of the same damage pool are grouped together to minimize distinct pool types per mount.
+ * Preserves every pool total, effective multiplier, refinement count, and board capacity.
+ */
+function consolidateSameSyncBoards(
+  alloc: number[][],
+  boardMeta: Array<{ name: string; included: boolean; syncRate: number; capacity: number }>,
+  itemPoolKeys: string[],
+  itemRarityRanks: number[]
+): void {
+  const groups = new Map<number, number[]>();
+  for (let bi = 0; bi < boardMeta.length; bi++) {
+    const b = boardMeta[bi];
+    if (!b.included || b.syncRate <= 0 || b.capacity <= 0) continue;
+    const key = Math.round(b.syncRate * 1e6);
+    const list = groups.get(key);
+    if (list) list.push(bi);
+    else groups.set(key, [bi]);
+  }
+
+  for (const boardIndices of groups.values()) {
+    if (boardIndices.length < 2) continue;
+
+    // Sort boards in UI display order for predictable placement
+    boardIndices.sort((a, b) => {
+      const ia = BOARD_DISPLAY_ORDER.indexOf(boardMeta[a].name);
+      const ib = BOARD_DISPLAY_ORDER.indexOf(boardMeta[b].name);
+      const ra = ia === -1 ? BOARD_DISPLAY_ORDER.length : ia;
+      const rb = ib === -1 ? BOARD_DISPLAY_ORDER.length : ib;
+      return ra - rb;
+    });
+
+    // Aggregate counts by poolKey across the boards in this same-sync group
+    const poolOrder: string[] = [];
+    const poolTotalsMap = new Map<string, number>();
+    const poolItemsMap = new Map<string, Array<{ itemIdx: number; count: number; rarityRank: number }>>();
+
+    const numItems = itemPoolKeys.length;
+    for (let ti = 0; ti < numItems; ti++) {
+      let totalCnt = 0;
+      for (const bi of boardIndices) {
+        totalCnt += alloc[bi][ti] ?? 0;
+      }
+      if (totalCnt <= 0) continue;
+      const pk = itemPoolKeys[ti];
+      if (!poolTotalsMap.has(pk)) {
+        poolOrder.push(pk);
+        poolTotalsMap.set(pk, 0);
+        poolItemsMap.set(pk, []);
+      }
+      poolTotalsMap.set(pk, poolTotalsMap.get(pk)! + totalCnt);
+      poolItemsMap.get(pk)!.push({
+        itemIdx: ti,
+        count: totalCnt,
+        rarityRank: itemRarityRanks[ti],
+      });
+    }
+
+    if (poolOrder.length === 0) continue;
+
+    const poolTotals = poolOrder.map((pk) => poolTotalsMap.get(pk)!);
+    const boardCaps = boardIndices.map((bi) => boardMeta[bi].capacity);
+    const assign = solvePoolConsolidation(poolTotals, boardCaps);
+
+    // Clear old assignments for this group and write back consolidated assignments
+    for (const bi of boardIndices) {
+      for (let ti = 0; ti < numItems; ti++) {
+        alloc[bi][ti] = 0;
+      }
+    }
+
+    for (let p = 0; p < poolOrder.length; p++) {
+      const pk = poolOrder[p];
+      // Assign highest rarity items first for tidy reading when a pool splits across boards
+      const items = poolItemsMap.get(pk)!.sort((a, b) => a.rarityRank - b.rarityRank);
+      let itemCursor = 0;
+      let itemRem = items[0].count;
+
+      for (let b = 0; b < boardIndices.length; b++) {
+        let need = assign[p][b];
+        if (need <= 0) continue;
+        const bi = boardIndices[b];
+        while (need > 0 && itemCursor < items.length) {
+          const take = Math.min(need, itemRem);
+          alloc[bi][items[itemCursor].itemIdx] += take;
+          need -= take;
+          itemRem -= take;
+          if (itemRem === 0) {
+            itemCursor++;
+            itemRem = itemCursor < items.length ? items[itemCursor].count : 0;
+          }
+        }
+      }
+    }
+  }
+}
+
 export function optimizeMountBoards(
   analysis: ProfileAnalysis,
   inventory: ComponentInventoryMap
@@ -836,6 +1519,17 @@ export function optimizeMountBoards(
       }
     }
   }
+
+  // Consolidate components by damage pool across boards sharing the same sync rate
+  const rarityRankByKey = new Map<ComponentRarityKey, number>(
+    COMPONENT_RARITIES.map((r, idx) => [r.key, idx])
+  );
+  consolidateSameSyncBoards(
+    bestAlloc,
+    boardMeta,
+    items.map((it) => it.poolKey),
+    items.map((it) => rarityRankByKey.get(it.rarityKey) ?? COMPONENT_RARITIES.length)
+  );
 
   // Build final structured output
   const totalAddedRaw: Record<string, number> = {};
@@ -2177,6 +2871,18 @@ export function optimizeMountBoardsWithRefining(
       remainingUnrefinedCounts[rIdx][pIdx] = surplusByPool[pIdx];
     }
   }
+
+  // Consolidate components by damage pool across boards sharing the same sync rate
+  const refinedItemPoolKeys = new Array<string>(RP);
+  const refinedItemRarityRanks = new Array<number>(RP);
+  for (let rIdx = 0; rIdx < R; rIdx++) {
+    for (let pIdx = 0; pIdx < P; pIdx++) {
+      const idx = slotIdx(rIdx, pIdx);
+      refinedItemPoolKeys[idx] = MOUNT_DAMAGE_POOLS[pIdx].key;
+      refinedItemRarityRanks[idx] = rIdx;
+    }
+  }
+  consolidateSameSyncBoards(bestAlloc, boardMeta, refinedItemPoolKeys, refinedItemRarityRanks);
 
   // Build final structured output matching MountBoardOptimizationResult
   const totalAddedRaw: Record<string, number> = {};
